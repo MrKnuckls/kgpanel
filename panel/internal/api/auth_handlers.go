@@ -18,10 +18,23 @@ type Server struct {
 	secret    string
 	wings     *wingsclient.Client
 	updateURL string
+	feed      siteFeed
 }
 
 func New(st *store.Store, secret string) *Server {
 	return &Server{st: st, secret: secret, wings: wingsclient.New(), updateURL: update.DefaultFeed}
+}
+
+// SetSiteFeed loads the operator's public-status-feed configuration
+// (KGPANEL_SITE_FEED). An empty string is valid and leaves the feed with no
+// site-specific detail: every server is still reported, slugged from its name.
+func (s *Server) SetSiteFeed(raw string) error {
+	f, err := parseSiteFeed(raw)
+	if err != nil {
+		return err
+	}
+	s.feed = f
+	return nil
 }
 
 // SetUpdateURL overrides the release feed (env KGPANEL_UPDATE_URL).

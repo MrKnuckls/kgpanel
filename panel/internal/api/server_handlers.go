@@ -61,15 +61,12 @@ func (s *Server) handlePower(w http.ResponseWriter, r *http.Request) {
 // GET /api/public/status → {"palworld":{online,state,...}, ...}
 func (s *Server) handlePublicStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
-	slugs := map[string]string{
-		"palworld":    "c979a3685d651f69",
-		"arma":        "2c732bdb002df78b",
-		"knucklscity": "e9b30021efab3772",
-	}
-	// games the site lists but no longer hosts stay explicitly offline
-	out := map[string]interface{}{
-		"dayz": map[string]interface{}{"online": false, "state": "offline", "game": "DayZ"},
-		"vein": map[string]interface{}{"online": false, "state": "offline", "game": "VEIN"},
+	slugs := s.feed.Slugs
+	// games the site lists but this panel does not host stay explicitly
+	// offline, so they render as offline rather than vanishing from the page
+	out := map[string]interface{}{}
+	for slug, game := range s.feed.Offline {
+		out[slug] = map[string]interface{}{"online": false, "state": "offline", "game": game}
 	}
 	// full server list so the website can auto-card any panel server
 	servers := []map[string]interface{}{}
@@ -91,7 +88,7 @@ func (s *Server) handlePublicStatus(w http.ResponseWriter, r *http.Request) {
 			"online": false,
 			"state":  "offline",
 			"ports":  sv.Ports,
-			"host":   "104.230.82.0",
+			"host":   s.feed.Host,
 			"memory": sv.MemoryMB,
 			"disk":   sv.DiskGB,
 		}
@@ -106,7 +103,7 @@ func (s *Server) handlePublicStatus(w http.ResponseWriter, r *http.Request) {
 				entry["ram"] = last.MemUsedMB * 1024 * 1024
 			}
 		}
-		entry["players"] = probePlayers(slug)
+		entry["players"] = s.probePlayers(slug)
 		servers = append(servers, entry)
 	}
 	out["servers"] = servers
@@ -132,7 +129,7 @@ func (s *Server) handlePublicStatus(w http.ResponseWriter, r *http.Request) {
 					st["disk_limit"] = sv.DiskGB * 1 << 30
 				}
 			}
-			pl := probePlayers(slug)
+			pl := s.probePlayers(slug)
 			st["players"] = pl
 			st["players_online"] = len(pl)
 		}
@@ -141,26 +138,24 @@ func (s *Server) handlePublicStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// probePlayers returns the live player list for games that expose one.
-// PalWorld: REST API on 127.0.0.1:8212 (admin:dominic). FiveM: players.json on 30120.
-func probePlayers(slug string) []map[string]interface{} {
-	var url, user, pass string
-	switch slug {
-	case "palworld":
-		url, user, pass = "http://127.0.0.1:8212/v1/api/players", "admin", "dominic"
-	case "knucklscity":
-		url = "http://127.0.0.1:30120/players.json"
-	case "arma":
-		return armaRconPlayers()
-	default:
+// probePlayers returns the live player list for a slug, using whatever endpoint
+// is configured for it under "probes" (or "rcon") in KGPANEL_SITE_FEED. A slug
+// with nothing configured — every slug, on a default install — reports no
+// players, so the feed never invents data it cannot fetch.
+func (s *Server) probePlayers(slug string) []map[string]interface{} {
+	if rc, ok := s.feed.RCON[slug]; ok {
+		return armaRconPlayers(rc)
+	}
+	pc, ok := s.feed.Probes[slug]
+	if !ok || pc.URL == "" {
 		return nil
 	}
-	req, err := http.NewRequest("GET", url, nil)
+	req, err := http.NewRequest("GET", pc.URL, nil)
 	if err != nil {
 		return nil
 	}
-	if user != "" {
-		req.SetBasicAuth(user, pass)
+	if pc.User != "" {
+		req.SetBasicAuth(pc.User, pc.Pass)
 	}
 	client := &http.Client{Timeout: 4 * time.Second}
 	resp, err := client.Do(req)
@@ -173,7 +168,7 @@ func probePlayers(slug string) []map[string]interface{} {
 		return nil
 	}
 	var raw []map[string]interface{}
-	// FiveM players.json is a bare array; PalWorld REST wraps it: {"players": [...]}
+	// PalWorld wraps the list as {"players": [...]}; FiveM serves a bare array.
 	var obj struct {
 		Players []map[string]interface{} `json:"players"`
 	}
@@ -191,11 +186,12 @@ func probePlayers(slug string) []map[string]interface{} {
 		if v, ok := p["ping"]; ok {
 			e["ping"] = v
 		}
-		// FiveM players.json carries identifiers; expose the license (QBCore key)
+		// FiveM's players.json carries identifiers; expose the license, which
+		// is the key QBCore stores characters under.
 		if ids, ok := p["identifiers"].([]interface{}); ok {
 			for _, idv := range ids {
-				if s, ok := idv.(string); ok && strings.HasPrefix(s, "license:") {
-					e["license"] = strings.TrimPrefix(s, "license:")
+				if sv, ok := idv.(string); ok && strings.HasPrefix(sv, "license:") {
+					e["license"] = strings.TrimPrefix(sv, "license:")
 					break
 				}
 			}
@@ -207,12 +203,16 @@ func probePlayers(slug string) []map[string]interface{} {
 
 // armaRconPlayers talks Arma Reforger's RCON (UDP, BattlEye RCon v2) on
 // 127.0.0.1:2303 and parses the "players" command output.
-func armaRconPlayers() []map[string]interface{} {
-	pw := armaRconPassword()
+func armaRconPlayers(rc rconConfig) []map[string]interface{} {
+	pw := armaRconPassword(rc)
 	if pw == "" {
 		return nil
 	}
-	conn, err := net.DialTimeout("udp", "127.0.0.1:2303", 3*time.Second)
+	addr := rc.Addr
+	if addr == "" {
+		addr = "127.0.0.1:2303"
+	}
+	conn, err := net.DialTimeout("udp", addr, 3*time.Second)
 	if err != nil {
 		return nil
 	}
@@ -288,28 +288,35 @@ func armaRconPlayers() []map[string]interface{} {
 }
 
 // armaRconPassword reads the RCON password from Reforger's server config.
-func armaRconPassword() string {
-	b, err := os.ReadFile("/var/lib/wings/servers/2c732bdb002df78b/files/config.json")
-	if err != nil {
-		return ""
+// armaRconPassword resolves the RCON password for one configured console. It
+// prefers "config" — a path to the game's own server config.json — so the
+// password is never duplicated into the panel's environment, and falls back to
+// "pass" for setups that would rather set it directly.
+func armaRconPassword(rc rconConfig) string {
+	if rc.Config != "" {
+		b, err := os.ReadFile(rc.Config)
+		if err == nil {
+			var cfg struct {
+				Rcon struct {
+					Password string `json:"password"`
+				} `json:"rcon"`
+				Game struct {
+					Rcon struct {
+						Password string `json:"password"`
+					} `json:"rcon"`
+				} `json:"game"`
+			}
+			if json.Unmarshal(b, &cfg) == nil {
+				if cfg.Rcon.Password != "" {
+					return cfg.Rcon.Password
+				}
+				if cfg.Game.Rcon.Password != "" {
+					return cfg.Game.Rcon.Password
+				}
+			}
+		}
 	}
-	var cfg struct {
-		Rcon struct {
-			Password string `json:"password"`
-		} `json:"rcon"`
-		Game struct {
-			Rcon struct {
-				Password string `json:"password"`
-			} `json:"rcon"`
-		} `json:"game"`
-	}
-	if json.Unmarshal(b, &cfg) != nil {
-		return ""
-	}
-	if cfg.Rcon.Password != "" {
-		return cfg.Rcon.Password
-	}
-	return cfg.Game.Rcon.Password
+	return rc.Pass
 }
 
 // handleStatus asks wings for the real container state (evidence-based).

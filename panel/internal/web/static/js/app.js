@@ -1078,8 +1078,9 @@ function renderResources() {
     if (stateF === "stopped" && resIsRunning(x)) return false;
     return (x.name || "").toLowerCase().indexOf(f) !== -1;
   });
-  // only the 'resources' pill paginates; the all/started/stopped pills show
-  // the whole matching set at once (Shaun's rule)
+  // only the 'resources' pill paginates; the all/started/stopped pills show the
+  // whole matching set at once, because a filtered view is already short and
+  // hiding its tail behind a page boundary reads as missing resources
   const paged = resView === "paged";
   const pages = Math.max(1, Math.ceil(rows.length / RES_PAGE_SIZE));
   if (resPage > pages) resPage = pages;

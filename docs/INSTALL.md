@@ -364,6 +364,101 @@ Also note: the tunnel only exposes the **panel** (`:8080`). Wings (`:8081`)
 finds the panel over your LAN/private network and is never reachable from the
 internet — game ports stay local too (or forwarded deliberately).
 
+### Pick your approach
+
+You do not have to use Cloudflare. All of these work; pick by what you already
+have and who needs in.
+
+| Approach | What you need | Good for | Public IP exposed? |
+|---|---|---|---|
+| **Nothing at all** | — | panel on your own LAN | no |
+| **Cloudflare Tunnel** (A / B below) | a domain on Cloudflare | a real HTTPS URL, no port forwarding, free SSL | no |
+| **SSH tunnel** (Option C) | SSH access to the panel host | reaching the panel from your laptop, nothing installed on the server | no |
+| **Your own reverse proxy** (Option D) | a domain, ports 80/443 open | you already run nginx / Caddy / Traefik | yes |
+| **Tailscale / WireGuard** (Option E) | the VPN on both ends | a private panel for a few trusted people | no |
+
+They combine — plenty of setups run a VPN for admin *and* a tunnel for a public
+status page. If you're not sure, Option A is the least work and the least
+exposure.
+
+### Option C — SSH tunnel (no domain, nothing installed on the server)
+
+If you can SSH to the panel's host, you can reach the panel without exposing
+anything at all. Run this **on the machine you're browsing from**:
+
+```bash
+ssh -N -L 8080:localhost:8080 you@panel-host
+```
+
+Then open `http://localhost:8080`. The traffic rides inside SSH, so it's
+encrypted and nothing is reachable from the internet. Add `-f` to background it.
+Windows has the same `ssh` built in (PowerShell):
+
+```powershell
+ssh -N -L 8080:localhost:8080 you@panel-host
+```
+
+Variations worth knowing:
+
+- panel on a *different* host than the SSH box: `ssh -N -L 8080:10.0.0.5:8080 you@gateway`
+- local port 8080 already taken: `-L 9090:localhost:8080`, then browse `http://localhost:9090`
+
+The catch: only you, only while the command is running, and no HTTPS — so
+browsers will call it "not secure". Perfect for setup and occasional admin;
+use Option A or E if it's your daily driver.
+
+### Option D — your own reverse proxy (nginx / Caddy / Traefik)
+
+Already running a web server? Point it at the panel and let it handle TLS. This
+is the one option that needs inbound ports open, and your public IP is visible.
+
+**Caddy** — the entire config, certificate included:
+
+```
+panel.example.com {
+    reverse_proxy 10.0.0.5:8080
+}
+```
+
+**nginx** + certbot:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name panel.example.com;
+
+    location / {
+        proxy_pass http://10.0.0.5:8080;
+        proxy_http_version 1.1;
+        # the console is a websocket — without these it connects then goes dead
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        # an idle console is normal traffic, so don't time it out
+        proxy_read_timeout 3600s;
+    }
+}
+```
+
+```bash
+sudo certbot --nginx -d panel.example.com
+```
+
+⚠️ **The websocket headers are the part people miss.** The live console is a
+websocket connection, and a proxy that doesn't forward `Upgrade` and
+`Connection` will show the console open and then go silent forever. Same for
+any proxy, including Traefik — make sure websockets are enabled and the read
+timeout is generous.
+
+### Option E — Tailscale / WireGuard (private network)
+
+Put Tailscale on the panel host and on every device you want to admin from,
+then browse to the panel's Tailscale IP (or MagicDNS name) on port `8080`.
+Nothing is on the public internet, there's no DNS record or certificate to
+manage, and it works from anywhere you have the VPN. WireGuard does the same
+job if you'd rather run it yourself. Best when the panel is for you and a
+couple of trusted people rather than the whole internet.
+
 ### Option A — one command (recommended)
 
 You need a domain whose DNS is already on Cloudflare, plus three values:
@@ -458,9 +553,8 @@ delete the DNS record on the domain's DNS page.
 
 ## 13. Securing it (beyond the tunnel)
 
-- The Cloudflare tunnel (section 11) already fixes the big one: the panel is
-  only reachable through Cloudflare, over HTTPS, with no port forwards and no
-  public IP exposure.
+- Whichever route you chose in section 12, the panel is the only thing exposed —
+  keep it that way. Options A, C and E never publish a port at all.
 - Run wings on a host that is **only reachable from your panel** (a private
   network / VLAN). Game servers are a common attack surface — keep them
   isolated from everything else.

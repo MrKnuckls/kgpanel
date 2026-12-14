@@ -13,6 +13,22 @@ data/
 .env
 .env.local
 *.token
+token.txt
+**/kg_resources/token.txt
+
+# panel/wings state files — contain users, hashes, node tokens
+users.json
+nodes.json
+servers.json
+eggs.json
+audit.json
+
+# keys and certificates
+*.pem
+*.key
+id_rsa
+id_ed25519
+*.crt
 
 # editor / OS
 .idea/
@@ -25,7 +41,3 @@ Thumbs.db
 *.b64
 *.log
 scratch-build/
-
-# kg_resources bridge secret — generated per install, never commit
-token.txt
-**/kg_resources/token.txt

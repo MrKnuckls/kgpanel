@@ -1,5 +1,7 @@
 # KGPanel v1
 
+<img src="panel/internal/web/static/img/logo.png" alt="KGPanel" width="110" align="right">
+
 Self-hosted game server management — **panel + wings** — written from scratch in Go.
 A clean-room re-implementation of the panel/daemon architecture (Pelican/Pterodactyl class),
 **not a fork**: no AGPL code is copied (wings-style daemon design is MIT-compatible; ours is
@@ -110,6 +112,25 @@ powershell -ExecutionPolicy Bypass -File deploy\kgpanel-cloudflare.ps1 `
 Creates the Cloudflare Tunnel, DNS record (proxied), ingress, optional
 email-gate, and a boot-start cloudflared service — SSL served automatically.
 
+**Prefer a different route?** That's one of five ways to expose the panel.
+[`docs/INSTALL.md` §12](docs/INSTALL.md) also walks through:
+
+- **SSH tunnel** — `ssh -N -L 8080:localhost:8080 you@panel-host`, then browse
+  `localhost:8080`. Nothing installed on the server, nothing exposed.
+- **Your own reverse proxy** — nginx / Caddy / Traefik configs, including the
+  **websocket headers the live console needs** (miss these and the console
+  connects and then goes silent).
+- **Tailscale / WireGuard** — a private panel reachable from anywhere, with no
+  DNS or certificate to manage.
+
+| Approach | Domain needed | Ports opened | Public IP exposed |
+|---|---|---|---|
+| Nothing (LAN only) | no | none | no |
+| Cloudflare Tunnel | yes (on Cloudflare) | none | no |
+| SSH tunnel | no | none | no |
+| Own reverse proxy | yes | 80/443 | **yes** |
+| Tailscale / WireGuard | no | none | no |
+
 ## Screenshots
 
 | Sign in | Dashboard (live state per server) |
@@ -184,7 +205,53 @@ account), then register your node (wings address + its token).
 - **Schedules** — cron-style tasks per server (restart, backup, command).
 - **Subusers** — hand someone one server with `view` / `control` / `admin` and nothing else.
 - **FiveM resource manager** — see [above](#-built-in-fivem-resource-manager).
-- **Branding** — knuckls palette + logo, GitHub-dark look (see `panel/web/`).
+- **Live console** — opens with the current run's recent output, then streams continuously.
+  Reconnects on its own after a wings restart, a network blip or a laptop sleep (capped backoff,
+  forever), and reconnects the moment you come back to the tab.
+- **Branding** — themeable palette + logo, GitHub-dark look. The whole UI keys off CSS custom
+  properties in `panel/internal/web/static/css/kg.css`, so re-skinning is a few variable overrides.
+
+## Configuration
+
+Everything is a flag or an env var (env wins), so the same binary runs under Docker Compose or bare.
+
+| Env var | Flag | Default | Purpose |
+|---|---|---|---|
+| `KGPANEL_SECRET` | `--secret` | — (**required**) | Signs login tokens. `openssl rand -hex 32` |
+| `KGPANEL_DATA` | `--data` | `./data` | Where the JSON state lives. Back this up. |
+| `KGPANEL_LISTEN` | `--listen` | `:8080` | Panel listen address |
+| `KGPANEL_UPDATE_URL` | `--update-url` | this repo's releases | Self-update feed |
+| `KGWINGS_TOKEN` | `--token` | — (**required** on wings) | Shared panel↔wings secret; must match |
+| `KGPANEL_SITE_FEED` | `--site-feed` | *(empty)* | Optional public status feed — see below |
+
+**`KGPANEL_SITE_FEED`** configures the no-auth `GET /api/public/status` endpoint that a website can
+poll for live server state. It is optional and works unset: the feed then reports every server you
+have, with a slug derived from its name. Set it as one line of JSON to pin site URLs, mark games you
+don't host as deliberately offline, or attach per-game player lists:
+
+```json
+{
+  "host": "203.0.113.10",
+  "slugs":   {"palworld": "<server-id>"},
+  "offline": {"dayz": "DayZ"},
+  "probes":  {"palworld": {"url": "http://127.0.0.1:8212/v1/api/players",
+                           "user": "admin", "pass": "<password>"}},
+  "rcon":    {"arma": {"addr": "127.0.0.1:2303",
+                       "config": "/var/lib/wings/servers/<server-id>/files/config.json"}}
+}
+```
+
+Use `config` rather than `pass` for RCON: the password is then read out of the game's own server
+config file, so no secret has to be duplicated into the panel's environment.
+
+Rather than inline JSON you can point at a file with a leading `@` — easier in a systemd unit, and
+it lets the file be `chmod 600`:
+
+```
+--site-feed @/etc/kgpanel/site-feed.json
+```
+
+See [`.env.example`](.env.example) for a copy-paste template.
 
 ## Layout
 

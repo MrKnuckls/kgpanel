@@ -13,7 +13,7 @@ panel; wings-style daemon design is fair game but ours is written fresh.
 - `internal/auth` — bcrypt password hashing, HMAC-SHA256 signed tokens (30-day)
 - `internal/api` — REST + websocket proxy, bearer-token middleware
 - `internal/wingsclient` — HTTP client toward wings daemons (node token header)
-- `internal/web` — embedded static UI (branded knuckls palette)
+- `internal/web` — embedded static UI (themeable brand palette)
 
 ### wings (wings binary)
 - `internal/docker` — docker CLI wrapper: create/start/stop/restart/kill,

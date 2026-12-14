@@ -23,6 +23,9 @@ func main() {
 	}
 	srv := api.New(st, cfg.Secret)
 	srv.SetUpdateURL(cfg.UpdateURL)
+	if err := srv.SetSiteFeed(cfg.SiteFeed); err != nil {
+		log.Fatalf("%v", err)
+	}
 	srv.StartScheduler()
 	srv.StartAutoUpdater()
 	ui := web.UI() // embedded html/css/js

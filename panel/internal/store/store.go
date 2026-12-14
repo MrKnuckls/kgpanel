@@ -26,7 +26,7 @@ type User struct {
 type Node struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
-	URL       string `json:"url"` // wings base url, e.g. http://10.15.34.36:8081
+	URL       string `json:"url"` // wings base url, e.g. http://10.0.0.5:8081
 	Token     string `json:"token"`
 	Online    bool   `json:"online"`
 	StorageGB int    `json:"storage_gb,omitempty"` // advertised disk capacity, 0 = auto-detect
