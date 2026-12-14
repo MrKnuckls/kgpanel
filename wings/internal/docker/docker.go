@@ -332,11 +332,17 @@ func Status(ctx context.Context, serverID string) (string, error) {
 	}
 }
 
-// ConsoleLines tails the container log, streaming to the given handler line by
-// line until ctx is done. Handler receives []byte lines (newline-stripped).
+// ConsoleLines streams a container's log output as it happens.
+//
+// --tail 0 means live only. A non-zero tail replays the last N lines on every
+// connect, and a long-running container's log spans every previous boot, so
+// what looks like "history" is really a wall of stale output from earlier
+// runs — it reads as a pre-loaded console rather than a live one, and every
+// reconnect appends the same lines again. The boot report answers "what
+// already happened"; this is the live stream.
 func ConsoleLines(ctx context.Context, serverID string, handler func([]byte)) error {
 	name := ContainerName(serverID)
-	cmd := exec.CommandContext(ctx, "docker", "logs", "--follow", "--tail", "200", name)
+	cmd := exec.CommandContext(ctx, "docker", "logs", "--follow", "--tail", "0", name)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err

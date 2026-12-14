@@ -203,6 +203,31 @@ func (s *Server) handleConsoleProxy(ws *nhooyr.Conn) {
 		return
 	}
 	defer up.Close()
+	// Keepalive. An idle websocket gets dropped by proxies, NAT and Cloudflare,
+	// and a quiet game server can emit nothing for minutes — which is exactly
+	// when the console must still be live. An empty frame is invisible: the
+	// browser ignores zero-length messages, so it never reaches the terminal,
+	// but it keeps the path warm in both directions.
+	alive := make(chan struct{})
+	defer close(alive)
+	go func() {
+		t := time.NewTicker(20 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-alive:
+				return
+			case <-t.C:
+				if _, err := ws.Write([]byte{}); err != nil {
+					_ = ws.Close()
+					return
+				}
+				if _, err := up.Write([]byte{}); err != nil {
+					return
+				}
+			}
+		}
+	}()
 	go func() {
 		// wings -> browser
 		buf := make([]byte, 8192)

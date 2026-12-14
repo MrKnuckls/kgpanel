@@ -44,7 +44,7 @@ function fmtSize(b) {
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
 /* ---------- views ---------- */
-function showDash() { $("viewDash").style.display = "block"; $("viewDetail").style.display = "none"; currentServer = null; stopMetrics(); if (ws) { try { ws.close(); } catch (e) {} ws = null; } refresh(); }
+function showDash() { $("viewDash").style.display = "block"; $("viewDetail").style.display = "none"; currentServer = null; consoleDaemon = false; clearTimeout(consoleTimer); stopMetrics(); if (ws) { try { ws.close(); } catch (e) {} ws = null; } refresh(); }
 function showDetail(id) {
   currentServer = id; $("viewDash").style.display = "none"; $("viewDetail").style.display = "block";
   resPage = 1; resView = "paged";
@@ -338,11 +338,40 @@ document.querySelectorAll(".dtab").forEach((b) => b.addEventListener("click", ()
 // them before display. Handles OSC (ESC ] ... BEL or ESC \) and CSI (ESC [ ...).
 const ANSI_RE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[a-zA-Z]/g;
 
+// The console is meant to be live continuously. A game server can sit quiet for
+// minutes and any proxy in the path can drop an idle socket, so this reconnects
+// on its own, forever, with a capped backoff — instead of the old behaviour,
+// which gave up after five tries and left a dead panel you had to refresh by
+// hand.
+let consoleTimer = null;
+let consoleTries = 0;
+let consoleDaemon = false; // true while a server is open: keep the stream up
+
+function consoleStatus(msg, cls) {
+  $("console").innerHTML = `<div class="term-line ${cls || "muted"}">${msg}</div>`;
+}
+
+function scheduleConsoleReconnect() {
+  clearTimeout(consoleTimer);
+  if (!consoleDaemon || !currentServer) return;
+  consoleTries = Math.min(consoleTries + 1, 6);
+  const delay = Math.min(1000 * Math.pow(2, consoleTries - 1), 10000); // 1s → 10s
+  consoleStatus("console disconnected — reconnecting…");
+  consoleTimer = setTimeout(() => { if (consoleDaemon && currentServer) connectConsole(); }, delay);
+}
+
 function connectConsole() {
-  const box = $("console");
-  box.innerHTML = `<div class="term-line muted">connecting…</div>`;
+  clearTimeout(consoleTimer);
+  consoleDaemon = true;
   if (ws) { try { ws.close(); } catch (e) {} ws = null; }
-  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + API + "/console/" + currentServer + "?token=" + encodeURIComponent(token));
+  if (!currentServer) return;
+  consoleStatus("connecting…");
+  const box = $("console");
+  let sock;
+  try {
+    sock = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + API + "/console/" + currentServer + "?token=" + encodeURIComponent(token));
+  } catch (e) { scheduleConsoleReconnect(); return; }
+  ws = sock;
   // Frames carry no line guarantee: the panel proxies the stream through an
   // 8KB copy buffer, so one log line can arrive split across several frames.
   // Buffer and split on newlines here instead of treating a frame as a line —
@@ -355,9 +384,13 @@ function connectConsole() {
     box.appendChild(line);
     while (box.childElementCount > 3000) box.removeChild(box.firstChild);
   };
-  ws.onopen = () => { box.innerHTML = ""; carry = ""; };
-  ws.onmessage = (ev) => {
-    carry += String(ev.data);
+  sock.onopen = () => { consoleTries = 0; box.innerHTML = ""; carry = ""; };
+  sock.onmessage = (ev) => {
+    const raw = ev.data == null ? "" : String(ev.data);
+    // The panel sends an empty frame every 20s to keep the socket alive
+    // through idle proxies. It is not output — never let it reach the terminal.
+    if (raw === "") return;
+    carry += raw;
     const parts = carry.split("\n");
     carry = parts.pop(); // whatever is left is an incomplete line
     parts.forEach(emit);
@@ -365,27 +398,24 @@ function connectConsole() {
     if (carry.length > 262144) { emit(carry); carry = ""; }
     box.scrollTop = box.scrollHeight;
   };
-  ws.onclose = () => {
-    if (!box.childElementCount) box.innerHTML = `<div class="term-line muted">console disconnected (server stopped?)</div>`;
-    // a live server shouldn't drop its stream — if the container is still
-    // running, reconnect so a brief wings/container blip doesn't leave a
-    // dead console. If it's stopped, leave the disconnected message.
-    let tries = 0;
-    const retry = setInterval(async () => {
-      if (++tries > 5 || !currentServer || (ws && ws.readyState <= 1)) { clearInterval(retry); return; }
-      try {
-        const d = await jfetch("/servers/" + currentServer + "/status");
-        if (d.state === "running" || d.state === "starting") {
-          connectConsole();
-          clearInterval(retry);
-        } else if (d.state === "stopped") {
-          clearInterval(retry);
-        }
-      } catch (e) { clearInterval(retry); }
-    }, 3000);
+  sock.onclose = () => {
+    // Only the current socket may schedule a reconnect — a deliberate
+    // replacement closes the old one and must not race the new one.
+    if (ws !== sock) return;
+    ws = null;
+    scheduleConsoleReconnect();
   };
-  ws.onerror = () => { box.innerHTML = `<div class="term-line err">console error — check wings is up</div>`; };
+  // onclose always follows onerror, so let it own the retry.
+  sock.onerror = () => {};
 }
+
+// Timers are throttled in a background tab, so a socket that dropped while you
+// were away can sit dead for a while. Come back to the tab and reconnect now.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (!consoleDaemon || !currentServer) return;
+  if (!ws || ws.readyState > 1) connectConsole();
+});
 $("cmd").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.value.trim() && ws && ws.readyState === 1) {
     ws.send(e.target.value + "\n"); e.target.value = "";
