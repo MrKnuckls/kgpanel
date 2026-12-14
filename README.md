@@ -177,6 +177,10 @@ account), then register your node (wings address + its token).
   file on its own, or any **folder as a `.zip`** built on the fly and streamed straight to you —
   archiving a 90 MB folder costs the panel no memory.
 - **Backups** — create, download, restore and rotate per server.
+- **Startup report** — the console tab opens with a summary of the last boot: whether the database
+  came up (and the line that decided it), how many resources started, which failed, warnings and
+  errors, and how long it took. Only the current boot is counted. Re-checks itself at 3/10/25/50/90s
+  after a power action. Same idea as txAdmin's banner, for servers that aren't FiveM.
 - **Schedules** — cron-style tasks per server (restart, backup, command).
 - **Subusers** — hand someone one server with `view` / `control` / `admin` and nothing else.
 - **FiveM resource manager** — see [above](#-built-in-fivem-resource-manager).

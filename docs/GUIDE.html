@@ -20,6 +20,8 @@ pre .hl{color:#39d353;font-weight:600}
 .note{border-left:3px solid #39d353;background:#161b22;padding:10px 14px;border-radius:0 8px 8px 0;margin:14px 0;font-size:.92rem}
 .warn{border-left-color:#ffb000}
 .bad{border-left-color:#ff5555}
+.st-ok{color:#39d353;font-weight:600}
+.st-bad{color:#ff5555;font-weight:600}
 .check{background:#0d1f12;border:1px solid #1a6b2d;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:.92rem}
 .check::before{content:"✔ ARE YOU GOOD?  ";color:#39d353;font-weight:700}
 .shot{margin:14px 0}
@@ -226,9 +228,21 @@ sudo mkdir -p /var/lib/wings</pre></li>
 <ul>
 <li><b>Live graphs</b> — CPU, memory, network, disk. They refresh every 5 seconds; the CPU one shows your game actually working.</li>
 <li><b>Connect address</b> — under the server name, e.g. <code>10.15.34.121:8211 (udp)</code>. This is what players type to join. Click <code>copy</code> to copy it.</li>
-<li><b>Console</b> — the game's text output, live.</li>
+<li><b>Console</b> — the game's text output, live, with a startup report at the top (see below).</li>
 <li><b>The tabs down the right</b> — console, resources, files, databases, schedules, users, backups, network, startup, settings, activity.</li>
 </ul>
+<h3>Did it actually start? The startup report</h3>
+<p>Open the <b>console</b> tab and the first thing you see is a summary of the last boot — the same idea as txAdmin's startup banner. No more scrolling through a thousand lines to find out whether the database came up.</p>
+<div class="shot"><img src="img/screenshot-console.png" alt="console tab showing the startup report"></div>
+<div class="shotcap">The startup report sitting above the live console: whether the database connected, how many resources started, and any warnings.</div>
+<ul>
+<li><b>Database</b> — <span class="st-ok">connected</span>, <span class="st-bad">failed</span>, or <i>not seen</i>, with the exact line that decided it (e.g. <code>[11.4.12-MariaDB] Database server connection established!</code>). If your scripts can't reach the database, this is where you find out.</li>
+<li><b>Resources started</b> — how many resources this server booted, and by name, any that failed.</li>
+<li><b>Problems</b> — warnings and errors from the boot, deduplicated and capped so a chatty resource can't bury the one line that matters.</li>
+<li><b>How long it took</b> — measured from the container starting to the last resource coming up.</li>
+</ul>
+<p>Only the <i>current</i> boot is counted, not every boot the container has ever done — so the numbers are about the server you're looking at now. After you press <b>stop</b>, <b>restart</b> or <b>start</b>, the panel re-checks by itself at 3, 10, 25, 50 and 90 seconds, so you can watch it come up rather than refreshing and guessing.</p>
+<div class="note"><b>If nothing ever moves:</b> the report reads the container's own output. If it stays empty, the game never got far enough to log anything — check the power button state and the tail of the console below.</div>
 <h3>Getting files in and out</h3>
 <p>The <b>files</b> tab is a real file manager for the game's own folder. Every row has a green download button:</p>
 <div class="shot"><img src="img/screenshot-files.png" alt="files tab showing download buttons"></div>
