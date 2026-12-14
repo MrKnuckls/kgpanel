@@ -349,6 +349,14 @@ KG_DB_PASSWORD = (random, per server)</pre></li>
 <p>Pro tip: add <code>--access your@email.com</code> to the command and Cloudflare will ask for that email's login code before showing the panel — so a random person who finds the URL still can't get in.</p>
 <div class="check">Opened <code>https://panel.yourname.com</code> in your phone browser (data/WiFi, not the panel computer) and saw the padlock + login? You're on the internet. 🎉</div>
 <div class="note warn">The tunnel exposes only the PANEL. Your game ports (like 8211) stay local unless you forward them — that's the safe default. See <code>docs/INSTALL.md</code> for the no-script dashboard version of this step.</div>
+<h3>Don't want a domain? Other ways to reach your panel</h3>
+<p>Cloudflare is just one option — nothing here requires it. If you only need to reach the panel yourself, you don't have to put it on the internet at all. All of these are written up step-by-step in <code>docs/INSTALL.md</code> (section 12):</p>
+<ul>
+<li><b>SSH tunnel</b> — <code>ssh -N -L 8080:localhost:8080 you@panel-host</code>, then open <code>localhost:8080</code>. Nothing to install on the server, nothing exposed to the internet. The quickest way in.</li>
+<li><b>Your own web server</b> — if you already run nginx, Caddy or Traefik, point it at the panel. The write-up includes the <b>websocket settings</b> the live console needs — without them the console connects and then sits silent.</li>
+<li><b>Tailscale / WireGuard</b> — a private network between your own devices. Works from anywhere, no domain, no certificates.</li>
+</ul>
+<p>You can mix them: a VPN for you to admin with, and a tunnel for a public status page.</p>
 
 <a name="p13"></a><h2><span class="step">STEP 13</span>If something looks wrong</h2>
 <table>
