@@ -334,15 +334,22 @@ func Status(ctx context.Context, serverID string) (string, error) {
 
 // ConsoleLines streams a container's log output as it happens.
 //
-// --tail 0 means live only. A non-zero tail replays the last N lines on every
-// connect, and a long-running container's log spans every previous boot, so
-// what looks like "history" is really a wall of stale output from earlier
-// runs — it reads as a pre-loaded console rather than a live one, and every
-// reconnect appends the same lines again. The boot report answers "what
-// already happened"; this is the live stream.
+// It opens with recent output from the CURRENT run, then follows live. Both
+// extremes are wrong: a plain tail reaches back through every previous boot, so
+// on a quiet server "the last 200 lines" is hours-old output from an earlier
+// run and the console reads as stale; and a plain --tail 0 leaves a black box
+// that looks broken until something happens to print. --since anchors the
+// backlog to this boot and --tail caps a chatty server, so you get this run's
+// recent lines and nothing older. If the start time can't be read we fall back
+// to a plain tail, so the console is never empty.
 func ConsoleLines(ctx context.Context, serverID string, handler func([]byte)) error {
 	name := ContainerName(serverID)
-	cmd := exec.CommandContext(ctx, "docker", "logs", "--follow", "--tail", "0", name)
+	args := []string{"logs", "--follow"}
+	if t, err := StartedAt(ctx, serverID); err == nil && !t.IsZero() {
+		args = append(args, "--since", t.Format(time.RFC3339Nano))
+	}
+	args = append(args, "--tail", "200", name)
+	cmd := exec.CommandContext(ctx, "docker", args...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err

@@ -42,6 +42,14 @@ var (
 	reANSI    = regexp.MustCompile("\x1b\\[[0-9;]*[a-zA-Z]")
 	reStarted = regexp.MustCompile(`^Started resource (\S+)`)
 	reFailed  = regexp.MustCompile(`(?i)^(?:Failed to start resource|Couldn't start resource|Could not start resource)\s*:?\s*(\S+)`)
+	// An error must be a real word, not a fragment of an identifier. A bare
+	// substring test counts "x-sentry-error" — an HTTP header NAME — as a
+	// failure, which is how a client dumping response headers got reported as
+	// "1 error" on a perfectly healthy server.
+	reErrWord = regexp.MustCompile(`(?i)(?:^|[^a-z0-9_.-])(?:error|fatal|exception|traceback)s?(?:[^a-z0-9_.-]|$)`)
+	// One line per HTTP response header, as some clients dump them:
+	// "< access-control-expose-headers: x-sentry-error,...". Never app output.
+	reHeaderDump = regexp.MustCompile(`^<\s*[a-z][a-z0-9-]*:`)
 )
 
 // stripANSI removes terminal colour escapes so the server's own text can be
@@ -152,7 +160,7 @@ func summariseBoot(lines []wingsclient.LogLine, started time.Time, state string)
 		if isNoise(low) {
 			continue
 		}
-		if strings.Contains(low, "error") || strings.Contains(low, "fatal") {
+		if reErrWord.MatchString(text) {
 			if !seenErr[text] && len(s.Errors) < 25 {
 				seenErr[text] = true
 				s.Errors = append(s.Errors, text)
@@ -185,6 +193,8 @@ func isDBLine(low, tagLow string) bool {
 // so the summary stays worth reading.
 func isNoise(low string) bool {
 	switch {
+	case reHeaderDump.MatchString(low):
+		return true
 	case strings.Contains(low, "server notice"),
 		strings.Contains(low, "an update is available"),
 		strings.Contains(low, "newer stable version is available"),
