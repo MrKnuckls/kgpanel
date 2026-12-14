@@ -46,7 +46,7 @@ a{color:#39d353}
 
 <div class="logo">K</div><h1>KGPanel Setup Guide</h1>
 <p class="muted" style="margin-bottom:6px">THE easy version — every single step, with real pictures from a working install.</p>
-<p class="muted">Works on <b>Linux</b>, <b>macOS</b>, and <b>Windows</b>. Follow the section for YOUR computer. If a screenshot doesn't look exactly like yours, don't panic — your screen just has different names on it. The buttons are in the same place.</p>
+<p class="muted">Runs on <b>Linux</b> (amd64 + arm64) and <b>Windows</b> from prebuilt binaries, and on <b>macOS</b> built from source (<code>make build</code>, Go 1.24+). Follow the section for YOUR computer. If a screenshot doesn't look exactly like yours, don't panic — your screen just has different names on it. The buttons are in the same place.</p>
 
 <div class="toc"><b style="color:#ffb000">JUMP TO A SECTION</b>
 <a href="#words">First: words you need to know (30 seconds)</a>
@@ -85,11 +85,11 @@ a{color:#39d353}
 <p>Download the TWO programs that match your computer:</p>
 <table>
 <tr><th>Your computer</th><th>Download this for the panel</th><th>Download this for wings</th></tr>
-<tr><td>Windows</td><td><code>kgpanel-windows-amd64.exe</code></td><td><code>wings-windows-amd64.exe</code></td></tr>
+<tr><td>Windows (64-bit)</td><td><code>kgpanel-windows-amd64.exe</code></td><td><code>wings-windows-amd64.exe</code></td></tr>
 <tr><td>Linux (most servers)</td><td><code>kgpanel-linux-amd64</code></td><td><code>wings-linux-amd64</code></td></tr>
-<tr><td>Mac</td><td><code>kgpanel-darwin-amd64</code></td><td><code>wings-darwin-amd64</code></td></tr>
+<tr><td>Linux on ARM (Raspberry Pi, ARM VPS)</td><td><code>kgpanel-linux-arm64</code></td><td><code>wings-linux-arm64</code></td></tr>
 </table>
-<div class="note">The ".exe" ones are for Windows. The ones without .exe are for Linux/Mac. If your computer is "arm64" (Apple M-series, some mini PCs) get the arm64 ones. Prefer source? The repo's green <b>Code ▾ → Download ZIP</b> button works too.</div>
+<div class="note">The <code>.exe</code> files are Windows; the ones without are Linux. Each also comes as a <code>.tar.gz</code> / <code>.zip</code> — same program, just zipped. There is no prebuilt Mac binary: <b>macOS builds from source</b> — <code>git clone</code> the repo and run <code>make build</code> (needs Go 1.24+). Prefer source anyway? The repo's green <b>Code ▾ → Download ZIP</b> button works on any OS.</div>
 <p>Put both files in a folder you can find, e.g. <code>C:\kgpanel</code> (Windows) or <code>~/kgpanel</code> (Linux/Mac).</p>
 <p class="muted">Don't know if your computer is amd64 or arm64? On Windows run <code>$env:PROCESSOR_ARCHITECTURE</code> in PowerShell. If it says <code>AMD64</code> get amd64; if <code>ARM64</code> get arm64. On Linux/Mac run <code>uname -m</code>.</p>
 
