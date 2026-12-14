@@ -35,7 +35,9 @@ func (s *Server) handleUpdateAuto(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "admin only")
 		return
 	}
-	var req struct{ AutoUpdate bool `json:"auto_update"` }
+	var req struct {
+		AutoUpdate bool `json:"auto_update"`
+	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, http.StatusBadRequest, "body: "+err.Error())
 		return

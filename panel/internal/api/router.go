@@ -50,6 +50,7 @@ func (s *Server) Handler(ui http.Handler) http.Handler {
 	mux.Handle("/api/servers/{id}/files/mkdir", s.auth(s.perm("control", http.HandlerFunc(s.handleFilesMkdir))))
 	mux.Handle("/api/servers/{id}/files/delete", s.auth(s.perm("control", http.HandlerFunc(s.handleFilesDelete))))
 	mux.Handle("/api/servers/{id}/files/download", s.auth(s.perm("view", http.HandlerFunc(s.handleFilesDownload))))
+	mux.Handle("/api/servers/{id}/files/archive", s.auth(s.perm("view", http.HandlerFunc(s.handleFilesArchive))))
 	mux.Handle("/api/servers/{id}/files/read", s.auth(s.perm("view", http.HandlerFunc(s.handleFilesRead))))
 	mux.Handle("/api/servers/{id}/files/save", s.auth(s.perm("control", http.HandlerFunc(s.handleFilesSave))))
 	mux.Handle("/api/servers/{id}/backups", s.auth(s.perm("view", http.HandlerFunc(s.handleBackupsList))))

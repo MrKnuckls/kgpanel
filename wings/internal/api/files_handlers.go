@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -51,7 +52,9 @@ func handleFilesUpload(w http.ResponseWriter, r *http.Request, dataDir string) {
 }
 
 func handleFilesMkdir(w http.ResponseWriter, r *http.Request, dataDir string) {
-	var in struct{ Path string `json:"path"` }
+	var in struct {
+		Path string `json:"path"`
+	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		httpError(w, http.StatusBadRequest, "bad json")
 		return
@@ -64,7 +67,9 @@ func handleFilesMkdir(w http.ResponseWriter, r *http.Request, dataDir string) {
 }
 
 func handleFilesDelete(w http.ResponseWriter, r *http.Request, dataDir string) {
-	var in struct{ Path string `json:"path"` }
+	var in struct {
+		Path string `json:"path"`
+	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		httpError(w, http.StatusBadRequest, "bad json")
 		return
@@ -89,6 +94,26 @@ func handleFilesDownload(w http.ResponseWriter, r *http.Request, dataDir string)
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	_, _ = io.Copy(w, f)
+}
+
+// handleFilesArchive streams a directory (or a single file) as a zip, so the
+// panel can offer a download for folders too. There is deliberately no
+// Content-Length — the archive is built as it is sent.
+func handleFilesArchive(w http.ResponseWriter, r *http.Request, dataDir string) {
+	path := r.URL.Query().Get("path")
+	name, err := files.ArchiveName(dataDir, serverID(r), path)
+	if err != nil {
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	// Once the archive starts streaming we can no longer turn a failure into a
+	// status code, so commit the response first and just log anything after.
+	w.WriteHeader(http.StatusOK)
+	if err := files.Archive(w, dataDir, serverID(r), path); err != nil {
+		log.Printf("files: archive %q for server %s: %v", path, serverID(r), err)
+	}
 }
 
 // --- backups ---
@@ -130,7 +155,9 @@ func handleBackupsDownload(w http.ResponseWriter, r *http.Request, dataDir strin
 }
 
 func handleBackupsDelete(w http.ResponseWriter, r *http.Request, dataDir string) {
-	var in struct{ Name string `json:"name"` }
+	var in struct {
+		Name string `json:"name"`
+	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		httpError(w, http.StatusBadRequest, "bad json")
 		return
@@ -143,7 +170,9 @@ func handleBackupsDelete(w http.ResponseWriter, r *http.Request, dataDir string)
 }
 
 func handleBackupsRestore(w http.ResponseWriter, r *http.Request, dataDir string) {
-	var in struct{ Name string `json:"name"` }
+	var in struct {
+		Name string `json:"name"`
+	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		httpError(w, http.StatusBadRequest, "bad json")
 		return

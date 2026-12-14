@@ -194,7 +194,7 @@ func Handler(token, dataDir, hostDataDir, updateURL string, reg *metrics.Registr
 					continue
 				}
 				// send input into the container's stdin via sh
-				_, _ = docker.ExecCommand(ctx, id, *bytes.NewBufferString(line+"\n"))
+				_, _ = docker.ExecCommand(ctx, id, *bytes.NewBufferString(line + "\n"))
 			}
 		}()
 		err := docker.ConsoleLines(ctx, id, func(b []byte) {
@@ -283,6 +283,17 @@ func Handler(token, dataDir, hostDataDir, updateURL string, reg *metrics.Registr
 			return
 		}
 		handleFilesDownload(w, r, dataDir)
+	})
+	// archive: GET /v1/servers/{id}/files/archive?path=/dir -> zipped folder
+	mux.HandleFunc("/v1/servers/{id}/files/archive", func(w http.ResponseWriter, r *http.Request) {
+		if !checkAuth(w, r, token) {
+			return
+		}
+		if r.Method != http.MethodGet {
+			httpError(w, http.StatusMethodNotAllowed, "GET only")
+			return
+		}
+		handleFilesArchive(w, r, dataDir)
 	})
 	// read: GET /v1/servers/{id}/files/read?path=/a.txt -> raw file body (text editor)
 	mux.HandleFunc("/v1/servers/{id}/files/read", func(w http.ResponseWriter, r *http.Request) {

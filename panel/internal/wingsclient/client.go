@@ -297,6 +297,11 @@ func (c *Client) FilesDownload(n *store.Node, serverID, path string) (*http.Resp
 	return c.do(n, http.MethodGet, "/v1/servers/"+serverID+"/files/download?path="+urlQuery(path), nil)
 }
 
+// FilesArchive opens a zip stream of a directory (or a single file) on wings.
+func (c *Client) FilesArchive(n *store.Node, serverID, path string) (*http.Response, error) {
+	return c.do(n, http.MethodGet, "/v1/servers/"+serverID+"/files/archive?path="+urlQuery(path), nil)
+}
+
 // FilesRead reads a file's raw text content from wings (panel editor).
 func (c *Client) FilesRead(n *store.Node, serverID, path string) ([]byte, error) {
 	resp, err := c.do(n, http.MethodGet, "/v1/servers/"+serverID+"/files/read?path="+urlQuery(path), nil)

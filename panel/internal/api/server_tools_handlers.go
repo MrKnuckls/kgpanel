@@ -128,7 +128,9 @@ func (s *Server) handleFilesMkdir(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in struct{ Path string `json:"path"` }
+	var in struct {
+		Path string `json:"path"`
+	}
 	if err := decodeJSON(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad json")
 		return
@@ -146,7 +148,9 @@ func (s *Server) handleFilesDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in struct{ Path string `json:"path"` }
+	var in struct {
+		Path string `json:"path"`
+	}
 	if err := decodeJSON(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad json")
 		return
@@ -177,6 +181,28 @@ func (s *Server) handleFilesDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	w.Header().Set("Content-Type", "application/octet-stream")
+	_, _ = io.Copy(w, resp.Body)
+}
+
+// handleFilesArchive proxies a zip of a folder (or a file) from wings, so the
+// panel can offer a download for directories as well as files.
+func (s *Server) handleFilesArchive(w http.ResponseWriter, r *http.Request) {
+	_, n, ok := s.getServerNode(w, r)
+	if !ok {
+		return
+	}
+	path := r.URL.Query().Get("path")
+	resp, err := s.wings.FilesArchive(n, r.PathValue("id"), path)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	// wings already computed a safe filename from the resolved path.
+	if cd := resp.Header.Get("Content-Disposition"); cd != "" {
+		w.Header().Set("Content-Disposition", cd)
+	}
+	w.Header().Set("Content-Type", "application/zip")
 	_, _ = io.Copy(w, resp.Body)
 }
 
@@ -213,7 +239,9 @@ func (s *Server) handleBackupsDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in struct{ Name string `json:"name"` }
+	var in struct {
+		Name string `json:"name"`
+	}
 	if err := decodeJSON(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad json")
 		return
@@ -230,7 +258,9 @@ func (s *Server) handleBackupsRestore(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in struct{ Name string `json:"name"` }
+	var in struct {
+		Name string `json:"name"`
+	}
 	if err := decodeJSON(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad json")
 		return

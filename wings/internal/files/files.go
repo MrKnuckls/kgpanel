@@ -4,6 +4,7 @@
 package files
 
 import (
+	"archive/zip"
 	"errors"
 	"io"
 	"io/fs"
@@ -234,4 +235,109 @@ func Walk(dataDir, serverID string, fn func(path string, fi fs.FileInfo) error) 
 		}
 		return fn(p, fi)
 	})
+}
+
+// ArchiveName reports the filename an archive of rel would download as, and
+// verifies rel exists. Call it before writing response headers so a bad path
+// can still produce a clean error, then call Archive to stream the bytes.
+func ArchiveName(dataDir, serverID, rel string) (string, error) {
+	full, err := Resolve(dataDir, serverID, rel)
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(full); err != nil {
+		return "", err
+	}
+	base := filepath.Base(filepath.Clean(full))
+	if rel == "" || rel == "/" || base == "." || base == string(filepath.Separator) || base == "" {
+		base = "files"
+	}
+	return base + ".zip", nil
+}
+
+// Archive streams rel into w as a zip. Directories are walked recursively and
+// entries are named relative to rel's parent, so unzipping a folder gives the
+// folder back rather than spilling its contents into the current directory.
+func Archive(w io.Writer, dataDir, serverID, rel string) error {
+	full, err := Resolve(dataDir, serverID, rel)
+	if err != nil {
+		return err
+	}
+	fi, err := os.Stat(full)
+	if err != nil {
+		return err
+	}
+	clean := filepath.Clean(full)
+	zw := zip.NewWriter(w)
+
+	if !fi.IsDir() {
+		err = zipOne(zw, clean, filepath.Base(clean))
+	} else {
+		parent := filepath.Dir(clean)
+		err = filepath.WalkDir(clean, func(p string, d fs.DirEntry, werr error) error {
+			if werr != nil {
+				// One unreadable file should not abort a multi-GB archive;
+				// skip it and keep going.
+				return nil
+			}
+			if d.IsDir() {
+				return nil
+			}
+			relInside, rerr := filepath.Rel(parent, p)
+			if rerr != nil {
+				return nil
+			}
+			return zipOne(zw, p, filepath.ToSlash(relInside))
+		})
+	}
+	if err != nil {
+		_ = zw.Close()
+		return err
+	}
+	return zw.Close()
+}
+
+func zipOne(zw *zip.Writer, path, name string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if fi.IsDir() {
+		return nil
+	}
+	hdr, err := zip.FileInfoHeader(fi)
+	if err != nil {
+		return err
+	}
+	hdr.Name = name
+	// Deflate everything except formats that are already compressed, where it
+	// only costs CPU without making the archive smaller.
+	hdr.Method = zip.Deflate
+	if !compressible(name) {
+		hdr.Method = zip.Store
+	}
+	dst, err := zw.CreateHeader(hdr)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(dst, f)
+	return err
+}
+
+// compressible reports whether it is worth Deflating a file. Game assets
+// (rpf/bnk/ytd/awc/dds) and media are already compressed.
+func compressible(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".zip", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar", ".jar",
+		".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp3", ".mp4", ".m4a",
+		".ogg", ".opus", ".webm", ".avi", ".mov", ".dds", ".bnk", ".awc",
+		".ytd", ".rpf", ".wav":
+		return false
+	}
+	return true
 }

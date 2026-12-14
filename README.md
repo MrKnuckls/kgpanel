@@ -173,7 +173,9 @@ account), then register your node (wings address + its token).
   variables, ports). Drop one in and you can deploy that game.
 - **Status is evidence-based** — panel asks wings for the container's real state; it
   never trusts a regex against empty stdout. A live server never shows OFFLINE.
-- **File manager** — browse, edit, upload, download, delete and unzip on a running server.
+- **File manager** — browse, edit, upload, rename and delete on a running server. Download any
+  file on its own, or any **folder as a `.zip`** built on the fly and streamed straight to you —
+  archiving a 90 MB folder costs the panel no memory.
 - **Backups** — create, download, restore and rotate per server.
 - **Schedules** — cron-style tasks per server (restart, backup, command).
 - **Subusers** — hand someone one server with `view` / `control` / `admin` and nothing else.

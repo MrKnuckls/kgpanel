@@ -292,6 +292,21 @@ $("cmd").addEventListener("keydown", (e) => {
 });
 
 /* ---------- files ---------- */
+// Path of `name` inside the folder we are currently browsing.
+function relPath(name) { return (currentPath === "/" ? "" : currentPath) + "/" + name; }
+
+// A real download click. window.location dumped you on a raw JSON error page
+// whenever the request failed; an anchor keeps you on the panel either way,
+// and Content-Disposition still names the saved file.
+function grabDownload(url) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 async function loadFiles() {
   try {
     const d = await jfetch("/servers/" + currentServer + "/files?path=" + encodeURIComponent(currentPath));
@@ -303,13 +318,16 @@ async function loadFiles() {
         </span></td>
         <td class="mono muted">${f.dir ? "—" : fmtSize(f.size)}</td>
         <td class="mono muted">${f.modified ? new Date(f.modified).toLocaleString() : "—"}</td>
-        <td style="text-align:right">
-          ${f.dir ? "" : `<button class="fdl" data-dl="${esc(f.name)}">⬇</button>`}
-          <button class="fdel" data-del="${esc(f.name)}">✕</button>
+        <td class="factions">
+          ${f.dir
+            ? `<button class="fdl" data-zip="${esc(f.name)}" title="download this folder as a .zip">⬇ zip</button>`
+            : `<button class="fdl" data-dl="${esc(f.name)}" title="download this file">⬇ download</button>`}
+          <button class="fdel" data-del="${esc(f.name)}" title="delete">✕</button>
         </td>
       </tr>`).join("");
     $("fileTable").querySelectorAll("[data-dir]").forEach((e) => e.addEventListener("click", () => { currentPath = (currentPath === "/" ? "" : currentPath) + "/" + e.dataset.dir; loadFiles(); }));
-    $("fileTable").querySelectorAll("[data-dl]").forEach((e) => e.addEventListener("click", () => { window.location = API + "/servers/" + currentServer + "/files/download?path=" + encodeURIComponent((currentPath === "/" ? "" : currentPath) + "/" + e.dataset.dl) + "&token=" + encodeURIComponent(token); }));
+    $("fileTable").querySelectorAll("[data-dl]").forEach((e) => e.addEventListener("click", () => grabDownload(API + "/servers/" + currentServer + "/files/download?path=" + encodeURIComponent(relPath(e.dataset.dl)) + "&token=" + encodeURIComponent(token))));
+    $("fileTable").querySelectorAll("[data-zip]").forEach((e) => e.addEventListener("click", () => grabDownload(API + "/servers/" + currentServer + "/files/archive?path=" + encodeURIComponent(relPath(e.dataset.zip)) + "&token=" + encodeURIComponent(token))));
     $("fileTable").querySelectorAll(".fname:not(.dir)").forEach((e) => e.addEventListener("click", () => { if (hasPerm("control")) openEditor(e.dataset.fname); }));
     $("fileTable").querySelectorAll("[data-del]").forEach((e) => e.addEventListener("click", async () => { if (!confirm("delete " + e.dataset.del + "?")) return; try { await jfetch("/servers/" + currentServer + "/files/delete", { method: "POST", body: JSON.stringify({ path: (currentPath === "/" ? "" : currentPath) + "/" + e.dataset.del }) }); loadFiles(); } catch (err) { alert(err.message); } }));
   } catch (e) { $("fileTable").querySelector("tbody").innerHTML = `<tr><td class="muted">${esc(e.message)}</td></tr>`; }
@@ -318,6 +336,7 @@ $("fUp").addEventListener("click", () => {
   const p = currentPath.split("/").slice(0, -1).join("/") || "/";
   currentPath = p; loadFiles();
 });
+$("fZip").addEventListener("click", () => grabDownload(API + "/servers/" + currentServer + "/files/archive?path=" + encodeURIComponent(currentPath) + "&token=" + encodeURIComponent(token)));
 $("fMkdir").addEventListener("click", async () => {
   const name = prompt("folder name"); if (!name) return;
   try { await jfetch("/servers/" + currentServer + "/files/mkdir", { method: "POST", body: JSON.stringify({ path: (currentPath === "/" ? "" : currentPath) + "/" + name }) }); loadFiles(); } catch (e) { alert(e.message); }

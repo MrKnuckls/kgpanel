@@ -229,6 +229,18 @@ sudo mkdir -p /var/lib/wings</pre></li>
 <li><b>Console</b> — the game's text output, live.</li>
 <li><b>The tabs down the right</b> — console, resources, files, databases, schedules, users, backups, network, startup, settings, activity.</li>
 </ul>
+<h3>Getting files in and out</h3>
+<p>The <b>files</b> tab is a real file manager for the game's own folder. Every row has a green download button:</p>
+<div class="shot"><img src="img/screenshot-files.png" alt="files tab showing download buttons"></div>
+<div class="shotcap">The files tab. Files get "⬇ download", folders get "⬇ zip", and the toolbar can grab the whole current folder.</div>
+<ul>
+<li><b>⬇ download</b> on a file — saves it exactly as it is. Configs, saves, logs, the lot.</li>
+<li><b>⬇ zip</b> on a folder — packs that folder and everything inside it into a <code>.zip</code> and sends it to you. Works on folders with thousands of files: it streams as it builds, so nothing has to fit in memory first.</li>
+<li><b>⬇ download folder</b> in the toolbar — the same thing for the folder you're currently looking at.</li>
+</ul>
+<div class="note">Browsers can't save a folder as-is, so folders come as a <code>.zip</code>. Unzip it and you get the folder back — not a pile of loose files.</div>
+<p class="muted">You can also <b>upload</b> (drag-in files), <b>+ folder</b> to make one, click a file name to edit it in the browser, and ✕ to delete.</p>
+
 <div class="check">Started the game and the console shows it's running? You now have a live game server running in its own safe container. 🎉</div>
 
 <a name="p9"></a><h2><span class="step">STEP 9</span>Change settings (ports, memory, CPU)</h2>

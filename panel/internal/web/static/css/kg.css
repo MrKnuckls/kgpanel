@@ -257,8 +257,34 @@ a:hover { text-decoration: underline; }
 .fname .ico { color: var(--secondary); }
 .fname.dir { color: var(--text); cursor: pointer; }
 .fname.dir:hover { color: var(--accent); }
-.fdel { background: none; border: none; color: var(--red); cursor: pointer; font-size: 13px; }
-.fdl { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 13px; margin-right: 6px; }
+/* Row actions. The download control has to LOOK like a button: as a bare green
+   glyph tucked beside the red ✕ it read as decoration and nobody found it. */
+.factions { text-align: right; white-space: nowrap; width: 1%; }
+.fdl {
+  background: rgba(57, 211, 83, 0.13);
+  border: 1px solid rgba(57, 211, 83, 0.38);
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 3px 9px;
+  border-radius: 5px;
+  margin-right: 8px;
+}
+.fdl:hover { background: rgba(57, 211, 83, 0.26); border-color: var(--accent); }
+.fdel {
+  background: none;
+  border: none;
+  color: var(--red);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 3px 7px;
+  border-radius: 5px;
+}
+.fdel:hover { background: rgba(255, 85, 85, 0.14); }
 
 /* ---------- tables ---------- */
 table { width: 100%; border-collapse: collapse; font-size: 13px; }

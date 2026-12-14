@@ -3,11 +3,11 @@
 // KGWINGS_HOST_DATA translation lets the daemon resolve build contexts and
 // mounts. Flow for an update:
 //
-//	1. snapshot the running panel image as <image>-previous (rollback target)
-//	2. download the release SOURCE tarball from the update feed's repo
-//	3. extract and `docker build` the panel image (same tag as current)
-//	4. recreate the panel container from the fresh image with identical
-//	   env/mounts/ports/restart policy (the container restart IS the refresh)
+//  1. snapshot the running panel image as <image>-previous (rollback target)
+//  2. download the release SOURCE tarball from the update feed's repo
+//  3. extract and `docker build` the panel image (same tag as current)
+//  4. recreate the panel container from the fresh image with identical
+//     env/mounts/ports/restart policy (the container restart IS the refresh)
 //
 // Rollback: recreate the panel container from <image>-previous.
 package api
@@ -33,10 +33,10 @@ import (
 )
 
 const (
-	panelContainer   = "kgpanel"          // container name wings recreates on update
-	updateWorkRel    = "panel-update-src" // where release source is extracted (under dataDir)
-	buildTimeout     = 15 * time.Minute
-	repoPattern      = `api\.github\.com/repos/([^/]+)/([^/]+)/`
+	panelContainer = "kgpanel"          // container name wings recreates on update
+	updateWorkRel  = "panel-update-src" // where release source is extracted (under dataDir)
+	buildTimeout   = 15 * time.Minute
+	repoPattern    = `api\.github\.com/repos/([^/]+)/([^/]+)/`
 )
 
 // updateState tracks the (single, at most one at a time) panel update run so
@@ -44,10 +44,10 @@ const (
 // whole docker build.
 var updateState = struct {
 	sync.Mutex
-	Running  bool   `json:"running"`
-	LastOK   bool   `json:"last_ok"`
-	LastErr  string `json:"last_error,omitempty"`
-	LastTag  string `json:"last_tag,omitempty"`
+	Running bool   `json:"running"`
+	LastOK  bool   `json:"last_ok"`
+	LastErr string `json:"last_error,omitempty"`
+	LastTag string `json:"last_tag,omitempty"`
 }{}
 
 // hostDiskPath maps a path under the container-visible dataDir to the path the
