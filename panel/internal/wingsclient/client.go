@@ -302,6 +302,36 @@ func (c *Client) FilesArchive(n *store.Node, serverID, path string) (*http.Respo
 	return c.do(n, http.MethodGet, "/v1/servers/"+serverID+"/files/archive?path="+urlQuery(path), nil)
 }
 
+// LogLine mirrors wings' log line: the text plus when docker recorded it.
+type LogLine struct {
+	Time time.Time `json:"time"`
+	Text string    `json:"text"`
+}
+
+// Logs fetches recent container output, oldest first, for the startup summary,
+// along with when the container last started (zero when docker could not say).
+func (c *Client) Logs(n *store.Node, serverID string, tail int) ([]LogLine, time.Time, error) {
+	resp, err := c.do(n, http.MethodGet, fmt.Sprintf("/v1/servers/%s/logs?tail=%d", serverID, tail), nil)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	defer resp.Body.Close()
+	var out struct {
+		Lines     []LogLine `json:"lines"`
+		StartedAt string    `json:"started_at"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, time.Time{}, err
+	}
+	var started time.Time
+	if out.StartedAt != "" {
+		if t, perr := time.Parse(time.RFC3339Nano, out.StartedAt); perr == nil {
+			started = t
+		}
+	}
+	return out.Lines, started, nil
+}
+
 // FilesRead reads a file's raw text content from wings (panel editor).
 func (c *Client) FilesRead(n *store.Node, serverID, path string) ([]byte, error) {
 	resp, err := c.do(n, http.MethodGet, "/v1/servers/"+serverID+"/files/read?path="+urlQuery(path), nil)

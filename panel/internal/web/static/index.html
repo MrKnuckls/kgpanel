@@ -6,7 +6,7 @@
 <title>KGPanel</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/kg.css?v=20261214i">
+<link rel="stylesheet" href="/css/kg.css?v=20261214m">
 </head>
 <body>
 <div class="shell">
@@ -93,6 +93,35 @@
         <div class="detail-panes">
 
       <div id="dtab-console" class="dtab-pane">
+        <div id="startupBox" class="startup">
+          <div class="startup-top">
+            <span class="startup-k">last boot</span>
+            <span id="suState" class="badge">—</span>
+            <span id="suTime" class="muted" style="font-size:12px"></span>
+            <button class="btn small" id="suRefresh" style="margin-left:auto" title="re-read the console output">⟳ check</button>
+          </div>
+          <div class="startup-grid">
+            <div class="startup-cell">
+              <div class="startup-k">database</div>
+              <div id="suDb" class="startup-v">—</div>
+              <div id="suDbMsg" class="startup-sub"></div>
+            </div>
+            <div class="startup-cell">
+              <div class="startup-k">resources started</div>
+              <div id="suRes" class="startup-v">—</div>
+              <div id="suResSub" class="startup-sub"></div>
+            </div>
+            <div class="startup-cell">
+              <div class="startup-k">problems</div>
+              <div id="suProb" class="startup-v">—</div>
+              <div id="suProbSub" class="startup-sub"></div>
+            </div>
+          </div>
+          <details id="suDetail" style="display:none">
+            <summary>warnings &amp; errors</summary>
+            <pre id="suLines" class="mono"></pre>
+          </details>
+        </div>
         <div id="console" class="term">
           <div class="term-line muted">connecting…</div>
         </div>
@@ -436,7 +465,7 @@
   </div>
 </div>
 
-<script src="/js/app.js?v=20261214i"></script>
+<script src="/js/app.js?v=20261214m"></script>
 <style>.side-item.play-only{pointer-events:none}
 .resf{display:inline-flex;gap:4px}
 .resf .btn.active{background:var(--accent);color:#08110a;border-color:var(--accent);font-weight:600}</style>

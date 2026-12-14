@@ -56,7 +56,7 @@ function showDetail(id) {
     myPerm = (hit && hit.permission) || "none";
   }
   applyPermUI();
-  $("dName").textContent = id; refreshStatus(); connectConsole(); loadFiles(); loadSchedules(); loadBackups(); loadDatabases();
+  $("dName").textContent = id; refreshStatus(); connectConsole(); loadFiles(); loadSchedules(); loadBackups(); loadDatabases(); loadBootReport();
   loadNetwork(); loadStartup(); loadUsers(); loadActivity(); loadSettings(); loadResources();
   // clear stale metrics from the previously-viewed server so nothing lingers
   ["mCpuNow","mMemNow","mNetNow","mDiskNow"].forEach((k) => { const el = $(k); if (el) el.textContent = "…"; });
@@ -199,6 +199,55 @@ async function refreshStatus() {
   } catch (e) { $("dState").textContent = "unreachable"; }
 }
 
+/* ---------- startup summary (txAdmin-style, read from the boot output) ---------- */
+function fmtBoot(sec) {
+  if (!sec || sec <= 0) return "";
+  if (sec < 90) return "took " + sec.toFixed(1) + "s";
+  return "took " + Math.floor(sec / 60) + "m " + Math.round(sec % 60) + "s";
+}
+async function loadBootReport() {
+  if (!currentServer) return;
+  const set = (id, v) => ($(id).textContent = v);
+  try {
+    const d = await jfetch("/servers/" + currentServer + "/startup");
+    set("suState", d.state || "unknown");
+    $("suState").className = "badge " + (["running", "stopped", "starting"].includes(d.state) ? d.state : "");
+    set("suTime", fmtBoot(d.boot_seconds));
+
+    // The database line is the whole point — say which it is, plainly.
+    const db = d.database || "not seen";
+    const dbEl = $("suDb");
+    dbEl.textContent = db === "established" ? "connected" : db === "failed" ? "FAILED" : "not seen";
+    dbEl.className = "startup-v " + (db === "established" ? "ok" : db === "failed" ? "bad" : "muted");
+    $("suDbMsg").textContent = d.database_msg || (db === "not seen" ? "this boot printed no database line" : "");
+
+    set("suRes", String(d.resources_started || 0));
+    const failed = d.failed_resources || [];
+    $("suResSub").textContent = failed.length ? failed.length + " failed: " + failed.join(", ") : "";
+
+    const errs = d.errors || [], warns = d.warnings || [];
+    const probEl = $("suProb");
+    probEl.textContent = errs.length ? errs.length + " error" + (errs.length === 1 ? "" : "s")
+      : warns.length ? warns.length + " warning" + (warns.length === 1 ? "" : "s") : "none";
+    probEl.className = "startup-v " + (errs.length ? "bad" : warns.length ? "warn" : "ok");
+    $("suProbSub").textContent = "read " + (d.scanned || 0) + " lines";
+
+    const all = errs.map((e) => "ERR   " + e).concat(warns.map((w) => "warn  " + w));
+    $("suDetail").style.display = all.length ? "" : "none";
+    $("suLines").textContent = all.join("\n");
+  } catch (e) {
+    set("suState", "unreachable");
+    $("suState").className = "badge";
+    $("suDbMsg").textContent = e.message;
+  }
+}
+$("suRefresh").addEventListener("click", loadBootReport);
+// A boot takes minutes, so re-read a few times after a power action rather
+// than making you press check repeatedly.
+function scheduleBootChecks() {
+  [3000, 10000, 25000, 50000, 90000].forEach((t) => setTimeout(loadBootReport, t));
+}
+
 /* connection address = node host + first published port */
 function showConnect(sv) {
   const box = $("connectBox");
@@ -230,6 +279,8 @@ document.querySelectorAll("[data-power]").forEach((b) => b.addEventListener("cli
     // the power action tore down the old log stream — reconnect the console
     // after a beat so start/restart output actually shows up.
     setTimeout(connectConsole, 2500);
+    // a boot takes minutes; keep the summary honest without making you click
+    scheduleBootChecks();
   } catch (e) { alert(e.message); }
 }));
 document.querySelectorAll(".dtab").forEach((b) => b.addEventListener("click", () => {
@@ -238,6 +289,7 @@ document.querySelectorAll(".dtab").forEach((b) => b.addEventListener("click", ()
   document.querySelectorAll(".dtab-pane").forEach((x) => (x.style.display = "none"));
   $("dtab-" + b.dataset.tab).style.display = "block";
   if (b.dataset.tab === "files") loadFiles();
+  if (b.dataset.tab === "console") loadBootReport();
   if (b.dataset.tab === "resources") loadResources();
   if (b.dataset.tab === "schedules") loadSchedules();
   if (b.dataset.tab === "backups") loadBackups();
@@ -250,19 +302,37 @@ document.querySelectorAll(".dtab").forEach((b) => b.addEventListener("click", ()
 }));
 
 /* ---------- console ---------- */
+// FXServer colours its output and sets the terminal title. Both arrive as
+// literal escape text and render as "[38;5;73m" / "]0;(0) ..." noise, so strip
+// them before display. Handles OSC (ESC ] ... BEL or ESC \) and CSI (ESC [ ...).
+const ANSI_RE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[a-zA-Z]/g;
+
 function connectConsole() {
   const box = $("console");
   box.innerHTML = `<div class="term-line muted">connecting…</div>`;
   if (ws) { try { ws.close(); } catch (e) {} ws = null; }
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + API + "/console/" + currentServer + "?token=" + encodeURIComponent(token));
-  ws.onopen = () => { box.innerHTML = ""; };
-  ws.onmessage = (ev) => {
+  // Frames carry no line guarantee: the panel proxies the stream through an
+  // 8KB copy buffer, so one log line can arrive split across several frames.
+  // Buffer and split on newlines here instead of treating a frame as a line —
+  // otherwise an escape sequence gets cut in half and survives the strip.
+  let carry = "";
+  const emit = (text) => {
     const line = document.createElement("div");
     line.className = "term-line";
-    line.textContent = ev.data;
+    line.textContent = text.replace(ANSI_RE, "");
     box.appendChild(line);
-    box.scrollTop = box.scrollHeight;
     while (box.childElementCount > 3000) box.removeChild(box.firstChild);
+  };
+  ws.onopen = () => { box.innerHTML = ""; carry = ""; };
+  ws.onmessage = (ev) => {
+    carry += String(ev.data);
+    const parts = carry.split("\n");
+    carry = parts.pop(); // whatever is left is an incomplete line
+    parts.forEach(emit);
+    // A server that never emits a newline must not grow this without bound.
+    if (carry.length > 262144) { emit(carry); carry = ""; }
+    box.scrollTop = box.scrollHeight;
   };
   ws.onclose = () => {
     if (!box.childElementCount) box.innerHTML = `<div class="term-line muted">console disconnected (server stopped?)</div>`;

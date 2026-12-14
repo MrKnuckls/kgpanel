@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -289,7 +290,18 @@ func Power(ctx context.Context, serverID, signal string, stopTimeout int) error 
 	case "restart":
 		args = []string{"restart", "-t", fmt.Sprintf("%d", stopTimeout), name}
 	case "kill":
-		args = []string{"kill", name}
+		// Deliberately `docker stop -t 0`, NOT `docker kill`.
+		//
+		// Containers are created with --restart unless-stopped. The policy
+		// distinguishes an intentional stop from an abnormal exit: `docker
+		// kill` makes the container exit non-zero, which the policy reads as a
+		// crash and answers by booting it straight back up — so "kill" never
+		// actually left the server down. `docker stop` records the stop as
+		// intentional and the policy respects it. -t 0 sends SIGTERM and
+		// SIGKILL with no graceful wait, so it is still instant, and when PID 1
+		// dies the kernel takes the rest of the container's process tree with
+		// it.
+		args = []string{"stop", "-t", "0", name}
 	default:
 		return fmt.Errorf("unknown signal %q", signal)
 	}
@@ -324,7 +336,7 @@ func Status(ctx context.Context, serverID string) (string, error) {
 // line until ctx is done. Handler receives []byte lines (newline-stripped).
 func ConsoleLines(ctx context.Context, serverID string, handler func([]byte)) error {
 	name := ContainerName(serverID)
-	cmd := exec.CommandContext(ctx, "docker", "logs", "--follow", "--tail", "200", "-t", name)
+	cmd := exec.CommandContext(ctx, "docker", "logs", "--follow", "--tail", "200", name)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
@@ -343,6 +355,74 @@ func ConsoleLines(ctx context.Context, serverID string, handler func([]byte)) er
 		handler(append([]byte(nil), sc.Bytes()...))
 	}
 	return sc.Err()
+}
+
+// StartedAt reports when the container last started. docker knows the exact
+// moment, which beats inferring a boot boundary from gaps in the log: a server
+// that finishes booting and then goes quiet creates a gap of its own right
+// before the newest line, and that gap looks exactly like a restart.
+func StartedAt(ctx context.Context, serverID string) (time.Time, error) {
+	out, err := run(ctx, "inspect", "-f", "{{.State.StartedAt}}", ContainerName(serverID))
+	if err != nil {
+		return time.Time{}, err
+	}
+	t, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(out))
+	if err != nil {
+		return time.Time{}, fmt.Errorf("parse start time %q: %w", out, err)
+	}
+	return t, nil
+}
+
+// LogLine is one line of container output, with the time docker recorded it.
+// The timestamp comes from docker's clock rather than the server's, so it
+// exists even for the lines the app prints before it can log for itself.
+type LogLine struct {
+	Time time.Time `json:"time"`
+	Text string    `json:"text"`
+}
+
+// Logs returns up to tail lines of the container's most recent output, oldest
+// first — for reading a boot after the fact rather than streaming it.
+//
+// docker writes the app's stdout and stderr to separate streams; a combined
+// buffer keeps the ordering the server actually produced. The -t timestamp
+// prefix is parsed off rather than left on, so callers match on the server's
+// own text.
+func Logs(ctx context.Context, serverID string, tail int) ([]LogLine, error) {
+	if tail <= 0 || tail > 10000 {
+		tail = 500
+	}
+	name := ContainerName(serverID)
+	out, err := exec.CommandContext(ctx, "docker", "logs", "--tail", strconv.Itoa(tail), "-t", name).CombinedOutput()
+	if err != nil {
+		// docker reports the useful reason on stderr; surfacing it beats a bare
+		// "exit status 1" when the container is missing or the daemon is down.
+		if msg := strings.TrimSpace(string(out)); msg != "" {
+			return nil, fmt.Errorf("%s", msg)
+		}
+		return nil, err
+	}
+	text := strings.TrimRight(string(out), "\r\n")
+	if text == "" {
+		return nil, nil
+	}
+	lines := make([]LogLine, 0, 64)
+	for _, raw := range strings.Split(text, "\n") {
+		raw = strings.TrimRight(raw, "\r")
+		ts, rest, ok := strings.Cut(raw, " ")
+		if !ok {
+			lines = append(lines, LogLine{Text: raw})
+			continue
+		}
+		t, perr := time.Parse(time.RFC3339Nano, ts)
+		if perr != nil {
+			// Not a docker timestamp after all — keep the line whole.
+			lines = append(lines, LogLine{Text: raw})
+			continue
+		}
+		lines = append(lines, LogLine{Time: t, Text: rest})
+	}
+	return lines, nil
 }
 
 // ExecCommand runs a command inside the container (console input channel).

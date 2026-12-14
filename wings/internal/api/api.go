@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -198,7 +199,11 @@ func Handler(token, dataDir, hostDataDir, updateURL string, reg *metrics.Registr
 			}
 		}()
 		err := docker.ConsoleLines(ctx, id, func(b []byte) {
-			if _, werr := ws.Write(b); werr != nil {
+			// Send the newline too. The panel proxies this to the browser
+			// through an 8KB copy buffer, so a long line can arrive in several
+			// websocket frames — the browser re-splits on "\n" rather than
+			// trusting frame boundaries, which it cannot see.
+			if _, werr := ws.Write(append(b, '\n')); werr != nil {
 				cancel()
 			}
 		})
@@ -207,6 +212,37 @@ func Handler(token, dataDir, hostDataDir, updateURL string, reg *metrics.Registr
 		}
 		_ = ws.Close()
 	}))
+
+	// logs: GET /v1/servers/{id}/logs?tail=500 -> recent output, for the
+	// panel's post-boot startup summary (console is a live stream; this is a
+	// one-shot read of what already happened).
+	mux.HandleFunc("/v1/servers/{id}/logs", func(w http.ResponseWriter, r *http.Request) {
+		if !checkAuth(w, r, token) {
+			return
+		}
+		if r.Method != http.MethodGet {
+			httpError(w, http.StatusMethodNotAllowed, "GET only")
+			return
+		}
+		tail := 500
+		if v := r.URL.Query().Get("tail"); v != "" {
+			if n, err := strconv.Atoi(v); err == nil {
+				tail = n
+			}
+		}
+		lines, err := docker.Logs(r.Context(), serverID(r), tail)
+		if err != nil {
+			httpError(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		// The panel needs the boot boundary to tell this boot's output from the
+		// previous one's; a zero time means docker could not say.
+		var started string
+		if t, serr := docker.StartedAt(r.Context(), serverID(r)); serr == nil {
+			started = t.UTC().Format(time.RFC3339Nano)
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{"lines": lines, "started_at": started})
+	})
 
 	// update: GET /v1/update/check, POST /v1/update (self-update)
 	mux.HandleFunc("/v1/update/check", func(w http.ResponseWriter, r *http.Request) {

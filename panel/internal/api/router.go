@@ -41,6 +41,7 @@ func (s *Server) Handler(ui http.Handler) http.Handler {
 	mux.Handle("/api/servers", s.auth(http.HandlerFunc(s.handleServers)))
 	mux.Handle("/api/servers/create", s.auth(http.HandlerFunc(s.handleCreateServer)))
 	mux.Handle("/api/servers/{id}/power", s.auth(s.perm("control", http.HandlerFunc(s.handlePower))))
+	mux.Handle("/api/servers/{id}/startup", s.auth(s.perm("view", http.HandlerFunc(s.handleStartup))))
 	mux.Handle("/api/servers/{id}/settings", s.auth(s.perm("admin", http.HandlerFunc(s.handleServerSettings))))
 	mux.Handle("/api/servers/{id}/disk", s.auth(s.perm("view", http.HandlerFunc(s.handleServerDisk))))
 	mux.Handle("/api/servers/{id}/status", s.auth(s.perm("view", http.HandlerFunc(s.handleStatus))))
