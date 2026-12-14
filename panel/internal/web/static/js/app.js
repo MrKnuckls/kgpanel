@@ -265,7 +265,7 @@ function showConnect(sv) {
 }
 $("copyAddr").addEventListener("click", () => {
   const a = $("connectAddr").textContent.trim();
-  navigator.clipboard?.writeText(a).then(() => {
+  navigator.clipboard && navigator.clipboard.writeText(a).then(() => {
     const b = $("copyAddr"); const old = b.textContent; b.textContent = "copied!";
     setTimeout(() => (b.textContent = old), 1200);
   }).catch(() => {});
@@ -1151,7 +1151,9 @@ async function loadResources() {
       // An out-of-date bridge reports success for actions the server actually
       // refuses, so say so loudly rather than letting it look like it worked.
       const warn = $("resWarn");
-      if (d.bridge_outdated) {
+      // Guarded: if the HTML shell is stale it won't have this element, and an
+      // unguarded deref here would abort the whole resources tab.
+      if (warn && d.bridge_outdated) {
         warn.style.display = "block";
         warn.innerHTML =
           "This server is running bridge <b>v" + esc(d.version || "?") + "</b>; this panel ships <b>v" +
@@ -1160,7 +1162,7 @@ async function loadResources() {
           (hasPerm("control") ? '<button class="btn small primary" id="resUpgrade">⤓ update bridge</button>' : "");
         const up = $("resUpgrade");
         if (up) up.addEventListener("click", resInstall);
-      } else {
+      } else if (warn) {
         warn.style.display = "none";
         warn.innerHTML = "";
       }
@@ -1247,3 +1249,6 @@ $("resState").addEventListener("click", (ev) => {
 });
 $("resPrev").addEventListener("click", () => { if (resPage > 1) { resPage--; renderResources(); } });
 $("resNext").addEventListener("click", () => { resPage++; renderResources(); });
+
+// Read by the ES5 guard in index.html: proves app.js parsed and wired up.
+window.__kgReady = true;

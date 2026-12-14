@@ -462,7 +462,42 @@
   </div>
 </div>
 
-<script src="/js/app.js?v=20261214q"></script>
+<script>
+// Runs before app.js and uses only ES5, so it works even on an engine too old to
+// parse the main script. Without it, any failure leaves a black shell with no
+// clue what went wrong — which is impossible to debug from the outside.
+(function () {
+  function show(msg) {
+    var el = document.getElementById("bootError");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "bootError";
+      el.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:99999;background:#3a0d0d;color:#ffd9d9;font:12px/1.6 monospace;padding:12px 16px;border-bottom:2px solid #ff5a5a;white-space:pre-wrap";
+      (document.body || document.documentElement).appendChild(el);
+    }
+    el.textContent = "KGPanel did not start: " + msg +
+      "\n\nPlease send this text on. Browser: " + navigator.userAgent;
+  }
+  window.addEventListener("error", function (e) {
+    if (!e || !e.message) return;
+    if (String(e.filename || "").indexOf("app.js") < 0 && !e.lineno) return;
+    show(e.message + (e.filename ? "  (" + e.filename + ":" + e.lineno + ")" : ""));
+  });
+  window.addEventListener("unhandledrejection", function (e) {
+    show("unhandled promise rejection: " + ((e.reason && (e.reason.message || e.reason)) || "?"));
+  });
+  // app.js sets __kgReady once its listeners are all wired. If that never
+  // happens the script did not run at all: a parse error, a stale/blocked
+  // asset, or JavaScript turned off.
+  setTimeout(function () {
+    if (!window.__kgReady) {
+      show("the panel script never ran. It may be blocked by an extension, " +
+           "cached from an old version, or unsupported by this browser.");
+    }
+  }, 7000);
+})();
+</script>
+<script src="/js/app.js?v=20261214r"></script>
 <style>.resf{display:inline-flex;gap:4px}
 .resf .btn.active{background:var(--accent);color:#08110a;border-color:var(--accent);font-weight:600}</style>
 </body>
