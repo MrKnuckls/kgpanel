@@ -3,6 +3,6 @@ game 'gta5'
 
 author 'KGPanel'
 description 'KGPanel bridge - live resource list + start/stop/restart over HTTP'
-version '1.1.0'
+version '1.2.0'
 
 server_script 'server.lua'

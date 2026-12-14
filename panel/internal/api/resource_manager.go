@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +37,23 @@ import (
 //
 //go:embed bridge/fxmanifest.lua bridge/server.lua
 var bridgeFS embed.FS
+
+// bridgeVersion is the version of the bridge this panel ships. It is read out of
+// the embedded manifest so there is one place to bump rather than a constant
+// that drifts from the Lua.
+var bridgeVersion = func() string {
+	b, err := bridgeFS.ReadFile("bridge/fxmanifest.lua")
+	if err != nil {
+		return ""
+	}
+	// Anchor to the start of the line: an unanchored `version` also matches
+	// `fx_version 'cerulean'` on the line above.
+	m := regexp.MustCompile(`(?m)^\s*version\s+'([^']+)'`).FindSubmatch(b)
+	if m == nil {
+		return ""
+	}
+	return string(m[1])
+}()
 
 const (
 	resBridgeName  = "kg_resources"
@@ -462,6 +480,13 @@ func (s *Server) handleResourcesList(w http.ResponseWriter, r *http.Request) {
 	}
 	out["available"] = true
 	out["installed"] = true
+	out["bridge_version"] = bridgeVersion
+	// A bridge older than the one this panel ships is the failure mode that
+	// hurts: the old one answers ok:true while the server denies the command,
+	// so the UI reports success and nothing happens. Say so instead.
+	if v, _ := out["version"].(string); v != "" && v != bridgeVersion {
+		out["bridge_outdated"] = true
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -502,6 +527,8 @@ func (s *Server) handleResourcesAction(w http.ResponseWriter, r *http.Request) {
 	var out struct {
 		OK    bool   `json:"ok"`
 		Error string `json:"error"`
+		Note  string `json:"note"`
+		State string `json:"state"`
 	}
 	_ = json.Unmarshal(body, &out)
 	if !out.OK {
@@ -513,7 +540,13 @@ func (s *Server) handleResourcesAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.st.Audit(userFromRequest(r), "resource_"+in.Action, sv.ID, in.Name)
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "action": in.Action, "name": in.Name})
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"ok":     true,
+		"action": in.Action,
+		"name":   in.Name,
+		"state":  out.State,
+		"note":   out.Note,
+	})
 }
 
 // resInstallable reports whether this server looks like something we can install

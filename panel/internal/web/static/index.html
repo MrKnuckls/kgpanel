@@ -6,7 +6,7 @@
 <title>KGPanel</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/kg.css?v=20261214m">
+<link rel="stylesheet" href="/css/kg.css?v=20261214o">
 </head>
 <body>
 <div class="shell">
@@ -79,6 +79,7 @@
           <button class="pwr stop" data-power="stop" title="stop">■</button>
           <button class="pwr kill danger" data-power="kill" title="kill">⛔</button>
           <span class="spark" id="dMeta"></span>
+          <span class="muted" id="pwrHint" style="font-size:12px;margin-left:10px"></span>
         </div>
       </div>
 
@@ -143,6 +144,7 @@
           <input id="resFilter" placeholder="filter by name…" style="width:200px" autocomplete="off" spellcheck="false">
           <span class="muted" id="resHint" style="font-size:12px;margin-left:auto"></span>
         </div>
+        <div id="resWarn" class="muted" style="display:none;font-size:13px;margin:-4px 0 12px;padding:8px 12px;border-left:3px solid #ffb000;background:#1b1710;border-radius:0 6px 6px 0"></div>
         <table id="resTable"><thead><tr><th>resource</th><th>state</th><th style="width:200px"></th></tr></thead><tbody></tbody></table>
         <div id="resEmpty" class="muted" style="font-size:13px;display:none"></div>
         <div class="row" id="resPager" style="align-items:center;gap:8px;margin-top:10px;display:none">
@@ -465,7 +467,7 @@
   </div>
 </div>
 
-<script src="/js/app.js?v=20261214m"></script>
+<script src="/js/app.js?v=20261214o"></script>
 <style>.side-item.play-only{pointer-events:none}
 .resf{display:inline-flex;gap:4px}
 .resf .btn.active{background:var(--accent);color:#08110a;border-color:var(--accent);font-weight:600}</style>

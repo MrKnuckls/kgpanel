@@ -270,10 +270,40 @@ $("copyAddr").addEventListener("click", () => {
     setTimeout(() => (b.textContent = old), 1200);
   }).catch(() => {});
 });
+// A power action is a request, not a result — and the failure mode that bites
+// is a silent one, where the button reports success and nothing happens. So
+// watch the state afterwards and say what actually occurred.
+function setPwrHint(msg) {
+  const el = $("pwrHint");
+  if (el) el.textContent = msg || "";
+}
+
+async function confirmPower(signal, want) {
+  for (let i = 0; i < 12; i++) {
+    await new Promise((r) => setTimeout(r, 2500));
+    if (!currentServer) return;
+    let st;
+    try {
+      st = (await jfetch("/servers/" + currentServer + "/status")).state;
+    } catch (e) {
+      continue;
+    }
+    setBadge(st);
+    if (st === want) {
+      setPwrHint(signal + " → " + st);
+      setTimeout(() => setPwrHint(""), 6000);
+      return;
+    }
+  }
+  setPwrHint(signal + " was accepted but the server is still " + $("dState").textContent);
+}
+
 document.querySelectorAll("[data-power]").forEach((b) => b.addEventListener("click", async () => {
   const signal = b.dataset.power;
+  const want = signal === "start" || signal === "restart" ? "running" : "stopped";
   try {
     setBadge("starting"); // immediate visual feedback while the action runs
+    setPwrHint(signal + "…");
     await jfetch("/servers/" + currentServer + "/power", { method: "POST", body: JSON.stringify({ signal }) });
     setTimeout(refreshStatus, 1500);
     // the power action tore down the old log stream — reconnect the console
@@ -281,7 +311,8 @@ document.querySelectorAll("[data-power]").forEach((b) => b.addEventListener("cli
     setTimeout(connectConsole, 2500);
     // a boot takes minutes; keep the summary honest without making you click
     scheduleBootChecks();
-  } catch (e) { alert(e.message); }
+    confirmPower(signal, want);
+  } catch (e) { setPwrHint(""); alert(e.message); }
 }));
 document.querySelectorAll(".dtab").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll(".dtab").forEach((x) => x.classList.remove("active"));
@@ -1087,6 +1118,22 @@ async function loadResources() {
     } else {
       $("resTable").style.display = "";
       resCache = (d.resources || []).slice();
+      // An out-of-date bridge reports success for actions the server actually
+      // refuses, so say so loudly rather than letting it look like it worked.
+      const warn = $("resWarn");
+      if (d.bridge_outdated) {
+        warn.style.display = "block";
+        warn.innerHTML =
+          "This server is running bridge <b>v" + esc(d.version || "?") + "</b>; this panel ships <b>v" +
+          esc(d.bridge_version || "?") + "</b>. The old one reports success for actions the server rejects, so " +
+          "start/stop may appear to do nothing. " +
+          (hasPerm("control") ? '<button class="btn small primary" id="resUpgrade">⤓ update bridge</button>' : "");
+        const up = $("resUpgrade");
+        if (up) up.addEventListener("click", resInstall);
+      } else {
+        warn.style.display = "none";
+        warn.innerHTML = "";
+      }
       const nRun = resCache.filter(resIsRunning).length;
       // counts on the filter pills so you can see what's stopped at a glance;
       // the plain 'resources' pill has no count, it's the paged view

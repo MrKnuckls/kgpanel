@@ -7,8 +7,9 @@
 --
 -- Endpoints (every one requires ?token=<contents of token.txt>):
 --   GET /kg_resources/list                       -> { ok, count, resources:[{name,state}] }
---   GET /kg_resources/action?action=&name=       -> { ok, action, name }
+--   GET /kg_resources/action?action=&name=       -> { ok, action, name, state, note }
 --   GET /kg_resources/{start|stop|restart}?name= -> shorthand for the above
+--   GET /kg_resources/diag                       -> which natives this server exposes
 --
 -- The token lives in token.txt next to this file; the panel reads the same
 -- file through the node's file API, so the two can never drift.
@@ -18,6 +19,10 @@
 -- framework (QBCore, ESX, vRP, or plain cfx resources).
 
 local RES = GetCurrentResourceName()
+
+-- Reported to the panel so it can tell an outdated bridge from a current one.
+-- Bump this alongside fxmanifest.lua.
+local VERSION = '1.2.0'
 
 local TOKEN = ""
 do
@@ -84,22 +89,55 @@ end
 
 -- Resource names are restricted to what FiveM itself allows, which also makes
 -- command injection impossible: no spaces, quotes, semicolons or newlines can
--- reach ExecuteCommand.
+-- reach any command string.
 local VALID_NAME = '^[%w_%-%.]+$'
 
+-- Run a resource action.
+--
+-- This uses the StopResource/StartResource natives, NOT ExecuteCommand.
+-- ExecuteCommand runs the command as this resource, and the server's console
+-- commands are gated behind ACE permissions that a freshly installed resource
+-- does not have — the command fails with a bare "Access denied for command
+-- stop." on the console and nothing tells the caller. The natives act on the
+-- resource registry directly and need no permissions, so this works on any
+-- server without editing server.cfg.
+--
+-- Returns ok, error, note (note describes a no-op, e.g. already stopped).
 local function doAction(action, name)
     if not name or name == '' then return false, 'name is required' end
     if #name > 200 then return false, 'resource name too long' end
     if not name:match(VALID_NAME) then return false, 'invalid resource name' end
-    if GetResourceState(name) == 'missing' then return false, 'no such resource: ' .. name end
-    if action == 'restart' then
-        ExecuteCommand('restart ' .. name)
-    elseif action == 'stop' then
-        ExecuteCommand('stop ' .. name)
-    elseif action == 'start' then
-        ExecuteCommand('ensure ' .. name)
-    else
+    if action ~= 'start' and action ~= 'stop' and action ~= 'restart' then
         return false, 'action must be start|stop|restart'
+    end
+
+    local before = GetResourceState(name)
+    if before == 'missing' then return false, 'no such resource: ' .. name end
+
+    local function stopIt()
+        if type(StopResource) == 'function' then
+            StopResource(name)
+        else
+            ExecuteCommand('stop ' .. name)
+        end
+    end
+    local function startIt()
+        if type(StartResource) == 'function' then
+            StartResource(name)
+        else
+            ExecuteCommand('ensure ' .. name)
+        end
+    end
+
+    if action == 'stop' then
+        if before == 'stopped' then return true, nil, 'already stopped' end
+        stopIt()
+    elseif action == 'start' then
+        if before == 'started' then return true, nil, 'already started' end
+        startIt()
+    else -- restart
+        stopIt()
+        startIt()
     end
     return true
 end
@@ -147,20 +185,41 @@ SetHttpHandler(function(req, res)
         local list = resourcesList()
         res.send(encode({
             ok = true,
+            version = VERSION,
             count = #list,
             resources = list,
         }))
         return
     end
 
+    if path == '/diag' then
+        res.send(encode({
+            ok = true,
+            version = VERSION,
+            natives = {
+                StopResource = type(StopResource),
+                StartResource = type(StartResource),
+                ExecuteCommand = type(ExecuteCommand),
+                GetResourceState = type(GetResourceState),
+            },
+        }))
+        return
+    end
+
     if path == '/action' or path == '/start' or path == '/stop' or path == '/restart' then
         local action = q.action or path:sub(2)
-        local ok, err = doAction(action, q.name)
+        local ok, err, note = doAction(action, q.name)
         if not ok then
             res.send(encode({ ok = false, error = err }))
             return
         end
-        res.send(encode({ ok = true, action = action, name = q.name }))
+        res.send(encode({
+            ok = true,
+            action = action,
+            name = q.name,
+            state = GetResourceState(q.name or ''),
+            note = note,
+        }))
         return
     end
 
