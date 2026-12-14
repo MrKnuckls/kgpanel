@@ -4,7 +4,9 @@ package metrics
 
 import (
 	"context"
+	"kgpanel/wings/internal/srvconfig"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -75,7 +77,7 @@ func (r *Registry) History(serverID string) []Sample {
 
 func (r *Registry) sampleLoop(ctx context.Context, hostDataDir string) {
 	defer close(r.done)
-	diskTick := 0
+	lastDiskMs := map[string]int64{}
 	t := time.NewTicker(r.interval)
 	defer t.Stop()
 	prevRx, prevTx := map[string]uint64{}, map[string]uint64{}
@@ -93,14 +95,21 @@ func (r *Registry) sampleLoop(ctx context.Context, hostDataDir string) {
 					continue
 				}
 				prevRx[id], prevTx[id], prevTime[id] = rx, tx, now.Unix()
-				// disk: measure every 6th tick (~30s) — du is comparatively heavy
-				diskTick++
-				if diskTick%6 == 1 {
+				// disk: measure each running server every ~15s (du is cheap here)
+				nowMs := time.Now().UnixMilli()
+				if nowMs-lastDiskMs[id] > 15000 {
+					lastDiskMs[id] = nowMs
 					filesPath := filepath.Join(hostDataDir, "servers", id, "files")
 					if db, err := dirBytes(ctx, filesPath); err == nil {
 						s.DiskBytes = db
+						log.Printf("metrics %s: disk measured %d bytes from %s", id, db, filesPath)
+					} else {
+						log.Printf("metrics %s: dirBytes(%s) failed: %v", id, filesPath, err)
 					}
-					if tot, err := fsTotal(ctx, filesPath); err == nil {
+					// total = the server's own quota when set, else the filesystem total
+					if sp, err := srvconfig.Load(hostDataDir, id); err == nil && sp.DiskGB > 0 {
+						s.DiskTotalBytes = uint64(sp.DiskGB) * 1 << 30
+					} else if tot, err := fsTotal(ctx, filesPath); err == nil {
 						s.DiskTotalBytes = tot
 					}
 				} else {

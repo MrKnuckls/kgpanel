@@ -1,0 +1,9 @@
+{
+  "name": "Arma Reforger",
+  "description": "Arma Reforger dedicated server - game port 2302/udp. Config written on first start; edit /server/config.json for server name, password and scenario.",
+  "image": "kgreforger:0.1.0",
+  "startup": "steamcmd.sh +force_install_dir /server +login anonymous +app_update 1874880 validate +quit && test -f /server/config.json || printf '%s' '{\"bindAddress\":\"0.0.0.0\",\"bindPort\":2302,\"publicAddress\":null,\"game\":{\"name\":\"KG Reforger\",\"password\":\"\",\"admins\":[],\"scenarioId\":\"{CCD7CBDD75BACAE8}Configs/MP/CM/Conflict_AR-Expansions.json\",\"playerCountLimit\":32}}' > /server/config.json; exec setpriv --reuid=1000 --regid=1000 --init-groups ./ArmAReforgerServer -config /server/config.json",
+  "stop_command": "",
+  "variables": [],
+  "ports": ["2302/udp"]
+}

@@ -192,6 +192,65 @@ func Delete(dataDir, serverID, name string) error {
 	return os.Remove(p)
 }
 
+// Import saves an uploaded backup archive (e.g. one exported from Pterodactyl
+// or Pelican — both are tar.gz of the server contents) into the server's
+// backups dir. After import it appears in List and can be restored like any
+// native backup.
+func Import(dataDir, serverID, name string, src io.Reader) (Info, error) {
+	d, err := dir(dataDir, serverID)
+	if err != nil {
+		return Info{}, err
+	}
+	if name == "" {
+		name = "imported-" + time.Now().Format("20060102-150405") + ".tar.gz"
+	}
+	name = filepath.Base(name)
+	if !strings.HasSuffix(name, ".tar.gz") {
+		name += ".tar.gz"
+	}
+	dst, err := safeName(d, name)
+	if err != nil {
+		return Info{}, err
+	}
+	out, err := os.Create(dst)
+	if err != nil {
+		return Info{}, err
+	}
+	if _, err := io.Copy(out, src); err != nil {
+		out.Close()
+		os.Remove(dst)
+		return Info{}, err
+	}
+	if err := out.Close(); err != nil {
+		os.Remove(dst)
+		return Info{}, err
+	}
+	// sanity check: must be a readable gzip/tar (Pterodactyl + Pelican both
+	// ship tar.gz; a plain-zip upload is rejected here with a clear error).
+	f, err := os.Open(dst)
+	if err != nil {
+		os.Remove(dst)
+		return Info{}, err
+	}
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		f.Close()
+		os.Remove(dst)
+		return Info{}, errors.New("not a .tar.gz archive (Pterodactyl/Pelican backups are tar.gz)")
+	}
+	tr := tar.NewReader(gz)
+	if _, err := tr.Next(); err != nil {
+		gz.Close()
+		f.Close()
+		os.Remove(dst)
+		return Info{}, errors.New("archive has no tar contents")
+	}
+	gz.Close()
+	f.Close()
+	fi, _ := os.Stat(dst)
+	return Info{Name: filepath.Base(dst), Size: fi.Size(), Created: fi.ModTime()}, nil
+}
+
 // Restore wipes the current files/ and extracts the backup into it.
 func Restore(dataDir, serverID, name string) error {
 	d, err := dir(dataDir, serverID)

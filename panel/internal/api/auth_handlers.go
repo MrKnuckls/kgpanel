@@ -204,3 +204,70 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"version": version.Version,
 	})
 }
+
+// --- change password ---
+
+// handlePassword lets any signed-in user (admin or subuser) change their own
+// password. POST /api/account/password {current, new}; new must be >= 8 chars.
+func (s *Server) handlePassword(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "POST only")
+		return
+	}
+	var in struct {
+		Current string `json:"current"`
+		New     string `json:"new"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad json")
+		return
+	}
+	if len(in.New) < 8 {
+		writeErr(w, http.StatusBadRequest, "new password must be at least 8 characters")
+		return
+	}
+	uid := userFromRequest(r)
+	if strings.HasPrefix(uid, "sub:") {
+		uname := strings.TrimPrefix(uid, "sub:")
+		if _, su, ok := s.st.FindSubUser(uname); !ok {
+			writeErr(w, http.StatusUnauthorized, "no such user")
+			return
+		} else if !auth.CheckPassword(su.PasswordHash, in.Current) {
+			writeErr(w, http.StatusUnauthorized, "current password is wrong")
+			return
+		}
+		hash, err := auth.HashPassword(in.New)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if err := s.st.SetSubUserPassword(uname, hash); err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		s.st.Audit(uname, "password_change", "", "self")
+		writeJSON(w, http.StatusOK, map[string]string{"ok": "true"})
+		return
+	}
+	u := s.st.GetUser(uid)
+	if u == nil {
+		writeErr(w, http.StatusUnauthorized, "no such user")
+		return
+	}
+	if !auth.CheckPassword(u.PasswordHash, in.Current) {
+		s.st.Audit(u.Username, "password_change_failed", "panel", "wrong current password")
+		writeErr(w, http.StatusUnauthorized, "current password is wrong")
+		return
+	}
+	hash, err := auth.HashPassword(in.New)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := s.st.SetPasswordHash(u.ID, hash); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.st.Audit(u.Username, "password_change", "panel", "self")
+	writeJSON(w, http.StatusOK, map[string]string{"ok": "true"})
+}

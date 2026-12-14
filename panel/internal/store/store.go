@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,11 +24,12 @@ type User struct {
 }
 
 type Node struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	URL    string `json:"url"` // wings base url, e.g. http://10.15.34.36:8081
-	Token  string `json:"token"`
-	Online bool   `json:"online"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	URL       string `json:"url"` // wings base url, e.g. http://10.15.34.36:8081
+	Token     string `json:"token"`
+	Online    bool   `json:"online"`
+	StorageGB int    `json:"storage_gb,omitempty"` // advertised disk capacity, 0 = auto-detect
 }
 
 type Egg struct {
@@ -64,6 +66,7 @@ type Server struct {
 	EggID        string            `json:"egg_id"`
 	MemoryMB     int               `json:"memory_mb"`
 	CPUPercent   int               `json:"cpu_percent"`
+	DiskGB       int               `json:"disk_gb,omitempty"` // soft quota: 0 = unlimited
 	Ports        []string          `json:"ports"`
 	Env          map[string]string `json:"env"`
 	SubUsers     []SubUser         `json:"sub_users,omitempty"`
@@ -220,6 +223,18 @@ func (s *Store) UserCount() int {
 	return len(s.users)
 }
 
+// SetPasswordHash updates a user's password hash (used by change-password).
+func (s *Store) SetPasswordHash(id, hash string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.users[id]
+	if !ok {
+		return fmt.Errorf("no such user")
+	}
+	u.PasswordHash = hash
+	return s.save("users.json", s.users)
+}
+
 // --- nodes ---
 
 func (s *Store) CreateNode(n *Node) error {
@@ -244,6 +259,18 @@ func (s *Store) GetNode(id string) *Node {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.nodes[id]
+}
+
+// UpdateNodeStorage sets a node's advertised disk capacity (0 = auto-detect).
+func (s *Store) UpdateNodeStorage(id string, gb int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, ok := s.nodes[id]
+	if !ok {
+		return errors.New("node not found")
+	}
+	n.StorageGB = gb
+	return s.save("nodes.json", s.nodes)
 }
 
 // --- eggs ---
@@ -408,6 +435,26 @@ func (s *Store) FindSubUser(username string) (string, SubUser, bool) {
 		}
 	}
 	return "", SubUser{}, false
+}
+
+// SetSubUserPassword updates a subuser's password hash on every server they
+// appear on (a subuser identity is global across servers).
+func (s *Store) SetSubUserPassword(username, hash string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	found := false
+	for _, sv := range s.servers {
+		for i := range sv.SubUsers {
+			if sv.SubUsers[i].Username == username {
+				sv.SubUsers[i].PasswordHash = hash
+				found = true
+			}
+		}
+	}
+	if !found {
+		return fmt.Errorf("no such subuser")
+	}
+	return s.save("servers.json", s.servers)
 }
 
 // ListSubUsersFor returns durable copies of a server's subusers.

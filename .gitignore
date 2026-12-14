@@ -25,3 +25,7 @@ Thumbs.db
 *.b64
 *.log
 scratch-build/
+
+# kg_resources bridge secret — generated per install, never commit
+token.txt
+**/kg_resources/token.txt

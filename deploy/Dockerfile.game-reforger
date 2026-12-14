@@ -1,0 +1,30 @@
+# KGPanel clean-room game base image: Arma Reforger dedicated server.
+# Same pattern as the PalWorld image: steamcmd installed manually so the wings
+# startup wrapper (sh -c + signal trap) controls the process tree.
+ARG BASE=ubuntu:22.04
+FROM ${BASE}
+
+ARG VERSION=0.1.0
+LABEL org.kgpanel.image="kgreforger" org.kgpanel.version="${VERSION}"
+
+# Reforger server needs: curl (steamcmd download), 32-bit libs (steamcmd),
+# libatomic, and the packaged server expects standard locale data.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl lib32gcc-s1 lib32stdc++6 libcurl4 \
+        libatomic1 locales \
+    && rm -rf /var/lib/apt/lists/* \
+    && locale-gen en_US.UTF-8
+
+# steamcmd from Valve's official CDN
+RUN curl -sSL -o /tmp/steamcmd.tar.gz https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz \
+    && mkdir -p /opt/steamcmd \
+    && tar -xzf /tmp/steamcmd.tar.gz -C /opt/steamcmd \
+    && chmod +x /opt/steamcmd/steamcmd.sh \
+    && rm /tmp/steamcmd.tar.gz
+
+ENV PATH="/opt/steamcmd:${PATH}"
+
+# Reforger's server binary refuses to run as root; run as unprivileged user.
+RUN useradd -m -u 1000 steam
+
+WORKDIR /server

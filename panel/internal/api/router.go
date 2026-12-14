@@ -30,8 +30,11 @@ func (s *Server) Handler(ui http.Handler) http.Handler {
 
 	// protected API
 	mux.Handle("/api/me", s.auth(http.HandlerFunc(s.handleMe)))
+	mux.Handle("/api/account/password", s.auth(http.HandlerFunc(s.handlePassword)))
+	mux.Handle("/api/public/status", http.HandlerFunc(s.handlePublicStatus))
 	mux.Handle("/api/nodes", s.auth(http.HandlerFunc(s.handleNodes)))
 	mux.Handle("/api/nodes/create", s.auth(http.HandlerFunc(s.handleCreateNode)))
+	mux.Handle("/api/nodes/{id}/storage", s.auth(http.HandlerFunc(s.handleNodeStorage)))
 	mux.Handle("/api/eggs", s.auth(http.HandlerFunc(s.handleEggs)))
 	mux.Handle("/api/eggs/create", s.auth(http.HandlerFunc(s.handleCreateEgg)))
 	mux.Handle("/api/eggs/update", s.auth(http.HandlerFunc(s.handleUpdateEgg)))
@@ -39,6 +42,7 @@ func (s *Server) Handler(ui http.Handler) http.Handler {
 	mux.Handle("/api/servers/create", s.auth(http.HandlerFunc(s.handleCreateServer)))
 	mux.Handle("/api/servers/{id}/power", s.auth(s.perm("control", http.HandlerFunc(s.handlePower))))
 	mux.Handle("/api/servers/{id}/settings", s.auth(s.perm("admin", http.HandlerFunc(s.handleServerSettings))))
+	mux.Handle("/api/servers/{id}/disk", s.auth(s.perm("view", http.HandlerFunc(s.handleServerDisk))))
 	mux.Handle("/api/servers/{id}/status", s.auth(s.perm("view", http.HandlerFunc(s.handleStatus))))
 	mux.Handle("/api/servers/{id}/metrics", s.auth(s.perm("view", http.HandlerFunc(s.handleMetrics))))
 	mux.Handle("/api/servers/{id}/files", s.auth(s.perm("view", http.HandlerFunc(s.handleFilesList))))
@@ -46,11 +50,16 @@ func (s *Server) Handler(ui http.Handler) http.Handler {
 	mux.Handle("/api/servers/{id}/files/mkdir", s.auth(s.perm("control", http.HandlerFunc(s.handleFilesMkdir))))
 	mux.Handle("/api/servers/{id}/files/delete", s.auth(s.perm("control", http.HandlerFunc(s.handleFilesDelete))))
 	mux.Handle("/api/servers/{id}/files/download", s.auth(s.perm("view", http.HandlerFunc(s.handleFilesDownload))))
+	mux.Handle("/api/servers/{id}/files/read", s.auth(s.perm("view", http.HandlerFunc(s.handleFilesRead))))
+	mux.Handle("/api/servers/{id}/files/save", s.auth(s.perm("control", http.HandlerFunc(s.handleFilesSave))))
 	mux.Handle("/api/servers/{id}/backups", s.auth(s.perm("view", http.HandlerFunc(s.handleBackupsList))))
 	mux.Handle("/api/servers/{id}/backups/create", s.auth(s.perm("control", http.HandlerFunc(s.handleBackupsCreate))))
 	mux.Handle("/api/servers/{id}/backups/delete", s.auth(s.perm("control", http.HandlerFunc(s.handleBackupsDelete))))
 	mux.Handle("/api/servers/{id}/backups/restore", s.auth(s.perm("control", http.HandlerFunc(s.handleBackupsRestore))))
 	mux.Handle("/api/servers/{id}/backups/download", s.auth(s.perm("view", http.HandlerFunc(s.handleBackupsDownload))))
+	mux.Handle("/api/servers/{id}/resources", s.auth(s.perm("view", http.HandlerFunc(s.handleResourcesList))))
+	mux.Handle("/api/servers/{id}/resources/action", s.auth(s.perm("control", http.HandlerFunc(s.handleResourcesAction))))
+	mux.Handle("/api/servers/{id}/resources/install", s.auth(s.perm("control", http.HandlerFunc(s.handleResourcesInstall))))
 	mux.Handle("/api/servers/{id}/schedules", s.auth(s.perm("view", http.HandlerFunc(s.handleSchedulesList))))
 	mux.Handle("/api/servers/{id}/schedules/create", s.auth(s.perm("control", http.HandlerFunc(s.handleSchedulesCreate))))
 	mux.Handle("/api/servers/{id}/schedules/{sid}/delete", s.auth(s.perm("control", http.HandlerFunc(s.handleSchedulesDelete))))
@@ -159,21 +168,25 @@ func logRequests(next http.Handler) http.Handler {
 func (s *Server) handleConsoleProxy(ws *nhooyr.Conn) {
 	uid := ws.Request().Header.Get("X-KG-User")
 	if uid == "" {
+		log.Printf("console %s: closing — no X-KG-User header", ws.Request().URL.Path)
 		_ = ws.Close()
 		return
 	}
 	serverID := ws.Request().PathValue("id")
 	sv := s.st.GetServer(serverID)
 	if sv == nil {
+		log.Printf("console %s: closing — unknown server", serverID)
 		_ = ws.Close()
 		return
 	}
 	if permRank(s.actorPerm(ws.Request(), serverID)) < permRank("view") {
+		log.Printf("console %s: closing — insufficient perm for %s", serverID, uid)
 		_ = ws.Close()
 		return
 	}
 	n := s.st.GetNode(sv.NodeID)
 	if n == nil {
+		log.Printf("console %s: closing — unknown node %s", serverID, sv.NodeID)
 		_ = ws.Close()
 		return
 	}

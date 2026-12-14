@@ -249,7 +249,56 @@ You'll see it in the grid. Open it:
 
 ---
 
-## 10. Auto-updating (push an upgrade, all clients follow)
+## 10. FiveM: turn on the resource manager
+
+KGPanel can start, stop and restart individual FiveM resources from the panel — no console typing,
+no txAdmin, and no third-party addon. Stock Pterodactyl and Pelican do not ship this; both leave
+resource control to a plugin.
+
+It works on **any** FXServer, with nothing to configure: the panel finds the resources folder by
+walking the server's file tree (bare `resources/`, `server-data/resources`, and
+`txData/<profile>/resources` all work — profiles are preferred, because that is what FXServer
+actually loads) and finds the game port by probing the server's own port allocations, so a
+non-standard FXServer port needs no setting either.
+
+**Turn it on**
+
+1. Open the FiveM server in the panel and click the **resources** tab.
+2. Click **⤓ install resource manager** and confirm the prompt.
+3. The panel writes the bridge into the server's resources folder, adds `ensure kg_resources` to
+   `server.cfg`, and restarts the server so it loads. The list appears within about 30 seconds.
+
+That is the whole install — no files to copy, no config to edit. It needs `control` permission on
+the server; nothing is installed panel-side.
+
+**Using it**
+
+| Control | What it does |
+|---|---|
+| `resources` | The paged view — 25 per page, with `page 1 / 5` at the bottom. |
+| `all (N)` | Every resource the server knows about, no paging. |
+| `started (N)` | Only running resources. |
+| `stopped (N)` | Only stopped/crashed resources. |
+| `filter by name…` | Narrows whichever view you are in. |
+
+Every row has **↻ restart** and **■ stop** (or **▶ start** for a stopped resource). Actions are
+written to the panel's audit log with the resource name.
+
+**Notes**
+
+- Re-running the install is idempotent: it keeps the existing token and never adds a second
+  `ensure` line.
+- The bridge is a ~5 KB Lua resource, kept in `panel/internal/api/bridge/` and embedded in the
+  `kgpanel` binary with `go:embed`, so the installer works with nothing else checked out.
+- `token.txt` guards the bridge and is generated per install. It is gitignored — never commit one.
+- The tab appears on every server; on anything that is not an FXServer it explains itself rather
+  than offering a button that cannot work.
+- **Uninstall:** stop the server, delete `<profile>/resources/kg_resources/`, and remove the
+  `ensure kg_resources` line from `server.cfg`.
+
+Full walkthrough with screenshots: [`FIVEM-RESOURCES.md`](FIVEM-RESOURCES.md).
+
+## 11. Auto-updating (push an upgrade, all clients follow)
 
 KGPanel ships with a **self-updater built in**. When you publish a new release
 (with the exact tag format `v1.2.3`), every installed panel and wings can
@@ -298,7 +347,7 @@ all your deployed panels/wings pick it up on their next check.
 
 ---
 
-## 11. Add a domain name + free SSL (works on any OS)
+## 12. Add a domain name + free SSL (works on any OS)
 
 Your panel works fine on `http://<ip>:8080`, but for a public panel you want a
 domain with HTTPS. KGPanel does this through **Cloudflare** — a tunnel from
@@ -407,7 +456,7 @@ delete the DNS record on the domain's DNS page.
 
 ---
 
-## 12. Securing it (beyond the tunnel)
+## 13. Securing it (beyond the tunnel)
 
 - The Cloudflare tunnel (section 11) already fixes the big one: the panel is
   only reachable through Cloudflare, over HTTPS, with no port forwards and no
@@ -420,7 +469,7 @@ delete the DNS record on the domain's DNS page.
 
 ---
 
-## 13. Backups & lifecycle
+## 14. Backups & lifecycle
 
 The panel's state lives entirely in the files under `--data`:
 
@@ -431,7 +480,7 @@ copy — writes are atomic rename-replace). Restore = same directory back.
 
 ---
 
-## 14. Troubleshooting
+## 15. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
@@ -445,7 +494,7 @@ copy — writes are atomic rename-replace). Restore = same directory back.
 
 ---
 
-## 15. Windows .exe notes
+## 16. Windows .exe notes
 
 The Windows binaries are real native executables — no WSL, no emulation. Both
 panel and wings run as console processes under Windows.

@@ -47,6 +47,7 @@ function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => (
 function showDash() { $("viewDash").style.display = "block"; $("viewDetail").style.display = "none"; currentServer = null; stopMetrics(); if (ws) { try { ws.close(); } catch (e) {} ws = null; } refresh(); }
 function showDetail(id) {
   currentServer = id; $("viewDash").style.display = "none"; $("viewDetail").style.display = "block";
+  resPage = 1; resView = "paged";
   document.querySelectorAll(".side-item").forEach((x) => x.classList.toggle("active", x.dataset.id === id));
   // resolve this caller's permission on this server and gate the UI
   myPerm = "admin";
@@ -56,7 +57,10 @@ function showDetail(id) {
   }
   applyPermUI();
   $("dName").textContent = id; refreshStatus(); connectConsole(); loadFiles(); loadSchedules(); loadBackups(); loadDatabases();
-  loadNetwork(); loadStartup(); loadUsers(); loadActivity();
+  loadNetwork(); loadStartup(); loadUsers(); loadActivity(); loadSettings(); loadResources();
+  // clear stale metrics from the previously-viewed server so nothing lingers
+  ["mCpuNow","mMemNow","mNetNow","mDiskNow"].forEach((k) => { const el = $(k); if (el) el.textContent = "…"; });
+  ["mCpuSvg","mMemSvg","mNetSvg","mDiskSvg"].forEach((k) => { const el = $(k); if (el) el.innerHTML = ""; });
   startMetrics();
 }
 
@@ -154,15 +158,19 @@ async function refresh() {
   } catch (e) {}
   try {
     const d = await jfetch("/servers");
+    // sidebar + grid: hide offline servers when the toggle is on
+    const hideOff = localStorage.getItem("kg_hideOffline") === "1";
+    const vis = hideOff ? d.servers.filter((s) => (s.state || "offline") !== "offline") : d.servers;
+    $("hideOffWrap").style.display = d.servers.some((s) => (s.state || "") === "offline") ? "" : "none";
     // sidebar list
-    $("serverList").innerHTML = d.servers.map((s) => `
+    $("serverList").innerHTML = vis.map((s) => `
       <button class="side-item ${s.state || ""}" data-id="${s.id}">
         <span class="dot"></span>${esc(s.name)}
       </button>`).join("") || `<div class="muted" style="font-size:12px;padding:8px 10px">no servers yet</div>`;
     $("serverList").querySelectorAll(".side-item").forEach((b) => b.addEventListener("click", () => showDetail(b.dataset.id)));
     // grid cards
     const grid = $("serverGrid");
-    grid.innerHTML = d.servers.map((s) => `
+    grid.innerHTML = vis.map((s) => `
       <div class="server-card ${s.state || ""}" data-id="${s.id}">
         <div class="row"><span class="sname grow">${esc(s.name)}</span>${badgen(s.state)}</div>
         <div class="smeta">${esc(s.egg_name || "?")} · ${esc(s.node_name || "?")} · ${s.memory_mb}MB</div>
@@ -230,6 +238,7 @@ document.querySelectorAll(".dtab").forEach((b) => b.addEventListener("click", ()
   document.querySelectorAll(".dtab-pane").forEach((x) => (x.style.display = "none"));
   $("dtab-" + b.dataset.tab).style.display = "block";
   if (b.dataset.tab === "files") loadFiles();
+  if (b.dataset.tab === "resources") loadResources();
   if (b.dataset.tab === "schedules") loadSchedules();
   if (b.dataset.tab === "backups") loadBackups();
   if (b.dataset.tab === "settings") loadSettings();
@@ -289,7 +298,7 @@ async function loadFiles() {
     $("filePath").textContent = d.path || "/";
     $("fileTable").querySelector("tbody").innerHTML = d.entries.map((f) => `
       <tr>
-        <td><span class="fname ${f.dir ? "dir" : ""}" ${f.dir ? `data-dir="${esc(f.name)}"` : ""}>
+        <td><span class="fname ${f.dir ? "dir" : ""}" data-fname="${esc(f.name)}" ${f.dir ? `data-dir="${esc(f.name)}"` : ""}>
           <span class="ico">${f.dir ? "📁" : "📄"}</span>${esc(f.name)}
         </span></td>
         <td class="mono muted">${f.dir ? "—" : fmtSize(f.size)}</td>
@@ -301,6 +310,7 @@ async function loadFiles() {
       </tr>`).join("");
     $("fileTable").querySelectorAll("[data-dir]").forEach((e) => e.addEventListener("click", () => { currentPath = (currentPath === "/" ? "" : currentPath) + "/" + e.dataset.dir; loadFiles(); }));
     $("fileTable").querySelectorAll("[data-dl]").forEach((e) => e.addEventListener("click", () => { window.location = API + "/servers/" + currentServer + "/files/download?path=" + encodeURIComponent((currentPath === "/" ? "" : currentPath) + "/" + e.dataset.dl) + "&token=" + encodeURIComponent(token); }));
+    $("fileTable").querySelectorAll(".fname:not(.dir)").forEach((e) => e.addEventListener("click", () => { if (hasPerm("control")) openEditor(e.dataset.fname); }));
     $("fileTable").querySelectorAll("[data-del]").forEach((e) => e.addEventListener("click", async () => { if (!confirm("delete " + e.dataset.del + "?")) return; try { await jfetch("/servers/" + currentServer + "/files/delete", { method: "POST", body: JSON.stringify({ path: (currentPath === "/" ? "" : currentPath) + "/" + e.dataset.del }) }); loadFiles(); } catch (err) { alert(err.message); } }));
   } catch (e) { $("fileTable").querySelector("tbody").innerHTML = `<tr><td class="muted">${esc(e.message)}</td></tr>`; }
 }
@@ -323,6 +333,29 @@ $("fFile").addEventListener("change", async (ev) => {
   }
   loadFiles();
 });
+
+/* ---------- file editor ---------- */
+let editPath = null;
+function openEditor(name) {
+  editPath = (currentPath === "/" ? "" : currentPath) + "/" + name;
+  $("feditPath").textContent = editPath;
+  $("feditMsg").textContent = "loading…";
+  $("fedit").style.display = "flex";
+  fetch(API + "/servers/" + currentServer + "/files/read?path=" + encodeURIComponent(editPath), { headers: authHeaders({}) })
+    .then(async (r) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status); return r.text(); })
+    .then((t) => { $("feditText").value = t; $("feditMsg").textContent = ""; })
+    .catch((e) => { $("feditMsg").textContent = "failed — " + e.message; });
+}
+$("feditClose").addEventListener("click", () => { $("fedit").style.display = "none"; });
+$("feditSave").addEventListener("click", async () => {
+  if (!editPath) return;
+  $("feditMsg").textContent = "saving…";
+  try {
+    await jfetch("/servers/" + currentServer + "/files/save", { method: "POST", body: JSON.stringify({ path: editPath, content: $("feditText").value }) });
+    $("feditMsg").textContent = "saved ✓ — takes effect on next restart if the server reads it at boot";
+  } catch (e) { $("feditMsg").textContent = "failed — " + e.message; }
+});
+$("fedit").addEventListener("click", (ev) => { if (ev.target === $("fedit")) $("fedit").style.display = "none"; });
 
 /* ---------- schedules ---------- */
 async function loadSchedules() {
@@ -491,6 +524,7 @@ async function loadActivity() {
 
 /* ---------- settings (server + egg) ---------- */
 let currentEggId = null;
+let currentEggVars = [];
 async function loadSettings() {
   try {
     const [svd, eggd] = await Promise.all([jfetch("/servers"), jfetch("/eggs")]);
@@ -498,6 +532,27 @@ async function loadSettings() {
     if (!sv) return;
     $("setMem").value = sv.memory_mb;
     $("setCpu").value = sv.cpu_percent;
+    $("setDisk").value = sv.disk_gb || 0;
+    $("setEnv").value = Object.entries(sv.env || {}).map(([k, v]) => k + "=" + v).join("\n");
+    // dedicated input per egg variable (e.g. LICENSE) so they're easy to spot
+    const varsBox = $("setVars");
+    varsBox.innerHTML = "";
+    currentEggVars = [];
+    const eggv = eggd.eggs.find((e) => e.id === sv.egg_id);
+    if (eggv && (eggv.variables || []).length) {
+      currentEggVars = eggv.variables;
+      for (const v of eggv.variables) {
+        const wrap = document.createElement("label");
+        wrap.style.cssText = "display:block";
+        wrap.textContent = v + " ";
+        const inp = document.createElement("input");
+        inp.id = "setVar_" + v;
+        inp.value = (sv.env || {})[v] || "";
+        if (/pass|secret|key|token/i.test(v)) inp.type = "password";
+        wrap.appendChild(inp);
+        varsBox.appendChild(wrap);
+      }
+    }
     $("setName").value = sv.name || "";
     $("setDesc").value = sv.description || "";
     $("detailMsg").textContent = "";
@@ -535,6 +590,13 @@ $("setSave").addEventListener("click", async () => {
       body: JSON.stringify({
         memory_mb: parseInt($("setMem").value, 10) || undefined,
         cpu_percent: parseInt($("setCpu").value, 10),
+        disk_gb: parseInt($("setDisk").value, 10) || 0,
+        env: (() => {
+          const o = {};
+          $("setEnv").value.split("\n").map(s => s.trim()).filter(s => s && s.includes("=")).forEach(s => { const i = s.indexOf("="); o[s.slice(0, i).trim()] = s.slice(i + 1); });
+          for (const v of currentEggVars) { const el = $("setVar_" + v); if (el && el.value.trim() !== "") o[v] = el.value; }
+          return o;
+        })(),
         ports: $("setPorts").value.split(",").map((s) => s.trim()).filter(Boolean),
       }),
     });
@@ -819,7 +881,203 @@ $("updRollback").addEventListener("click", async () => {
   } catch (e) { el.textContent = "rollback failed — " + e.message; }
 });
 $("logout").addEventListener("click", () => { localStorage.removeItem("kg_token"); document.cookie = "kg_token=; path=/; Max-Age=0"; location.href = "/login.html"; });
+
+/* ---------- change password (account tab) ---------- */
+$("pwForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const msg = $("pwMsg");
+  if ($("pwNew").value !== $("pwNew2").value) { msg.style.color = "#ff6b6b"; msg.textContent = "new passwords don't match"; return; }
+  msg.style.color = "var(--muted,#8b949e)"; msg.textContent = "changing…";
+  try {
+    await jfetch("/account/password", { method: "POST", body: JSON.stringify({ current: $("pwCur").value, new: $("pwNew").value }) });
+    msg.style.color = "var(--green,#39d353)"; msg.textContent = "password changed ✓";
+    $("pwCur").value = ""; $("pwNew").value = ""; $("pwNew2").value = "";
+  } catch (e) { msg.style.color = "#ff6b6b"; msg.textContent = "failed — " + e.message; }
+});
 ["create", "admin"].forEach((id) => $(id).addEventListener("click", (ev) => { if (ev.target === $(id)) $(id).style.display = "none"; }));
 if (!token) location.href = "/login.html";
+$("hideOffline").addEventListener("change", (e) => { localStorage.setItem("kg_hideOffline", e.target.checked ? "1" : "0"); refresh(); });
 refresh();
 setInterval(refresh, 15000);
+
+/* ---------- resources (FiveM resource manager) ---------- */
+// Live list from the server's kg_resources bridge (see deploy/kg_resources).
+// The tab is shown for every server; non-FiveM servers render an empty state.
+let resCache = [];
+let resPage = 1;
+// Which pill is selected. "paged" is the plain 'resources' view — 25 per page
+// with the pager at the bottom. The other pills show every match at once.
+let resView = "paged";
+const RES_PAGE_SIZE = 25;
+function resStateOf(v) { return (v === "started" || v === "stopped") ? v : "all"; }
+function syncResPills() {
+  document.querySelectorAll("#resState button").forEach((x) => x.classList.toggle("active", x.dataset.view === resView));
+}
+function resClass(state) {
+  if (state === "started") return "running";
+  if (state === "starting" || state === "stopping") return "starting";
+  return "stopped";
+}
+function resIsRunning(x) { return resClass(x.state) === "running"; }
+function renderResources() {
+  const tb = $("resTable").querySelector("tbody");
+  const f = ($("resFilter").value || "").toLowerCase();
+  const stateF = resStateOf(resView);
+  const rows = resCache.filter((x) => {
+    if (stateF === "started" && !resIsRunning(x)) return false;
+    if (stateF === "stopped" && resIsRunning(x)) return false;
+    return (x.name || "").toLowerCase().indexOf(f) !== -1;
+  });
+  // only the 'resources' pill paginates; the all/started/stopped pills show
+  // the whole matching set at once (Shaun's rule)
+  const paged = resView === "paged";
+  const pages = Math.max(1, Math.ceil(rows.length / RES_PAGE_SIZE));
+  if (resPage > pages) resPage = pages;
+  if (resPage < 1) resPage = 1;
+  const from = (resPage - 1) * RES_PAGE_SIZE;
+  const shown = paged ? rows.slice(from, from + RES_PAGE_SIZE) : rows;
+  const canControl = hasPerm("control");
+  tb.innerHTML = "";
+  shown.forEach((x) => {
+    const started = x.state === "started";
+    const tr = document.createElement("tr");
+    let btns = "";
+    if (canControl) {
+      btns += started
+        ? `<button class="btn small" data-res="${esc(x.name)}" data-act="restart">⟳ restart</button>`
+        : `<button class="btn small" data-res="${esc(x.name)}" data-act="start">▶ start</button>`;
+      if (started) btns += ` <button class="btn small danger" data-res="${esc(x.name)}" data-act="stop">■ stop</button>`;
+    }
+    tr.innerHTML = `<td class="mono">${esc(x.name)}</td>` +
+      `<td><span class="badge ${resClass(x.state)}"><span class="dot"></span>${esc(x.state)}</span></td>` +
+      `<td><div class="row" style="gap:6px;justify-content:flex-end">${btns}</div></td>`;
+    tb.appendChild(tr);
+  });
+  $("resEmpty").style.display = rows.length ? "none" : "block";
+  if (!rows.length) {
+    $("resEmpty").textContent = resCache.length
+      ? "nothing matches that filter" + (stateF === "stopped" ? " — every resource is started." : ".")
+      : "no resources reported by the server.";
+  }
+  // pager only in the paged default view, and only when it actually spans pages
+  const multi = paged && rows.length > RES_PAGE_SIZE;
+  $("resPager").style.display = multi ? "flex" : "none";
+  if (multi) {
+    $("resPageInfo").textContent = "showing " + (from + 1) + "–" + (from + shown.length) +
+      " of " + rows.length + "  ·  page " + resPage + " / " + pages;
+    $("resPrev").disabled = resPage <= 1;
+    $("resNext").disabled = resPage >= pages;
+  } else {
+    $("resPageInfo").textContent = "";
+  }
+}
+async function loadResources() {
+  if (!currentServer) return;
+  $("resHint").textContent = "loading…";
+  try {
+    const d = await jfetch("/servers/" + currentServer + "/resources");
+    if (!d || !d.available) {
+      resCache = [];
+      $("resTable").querySelector("tbody").innerHTML = "";
+      $("resTable").style.display = "none";
+      $("resPager").style.display = "none";
+      $("resEmpty").style.display = "block";
+      const why = (d && d.error) || "not installed on this server";
+      // Offer the one-click install only where it can actually work: the panel
+      // found a resources folder (so it's an FXServer) and you can control it.
+      const canInstall = d && d.installable && hasPerm("control");
+      const msg = canInstall
+        ? "The KGPanel resource manager isn't installed on this server yet."
+        : "Resource manager unavailable — " + esc(why);
+      $("resEmpty").innerHTML = msg +
+        (canInstall
+          ? '<br><br><button class="btn primary" id="resInstall">⤓ install resource manager</button>' +
+            '<div class="muted" style="font-size:12px;margin-top:8px">writes the bridge into this server\'s resources and restarts it — one time, then this fills in.</div>'
+          : "");
+      $("resHint").textContent = "";
+    } else {
+      $("resTable").style.display = "";
+      resCache = (d.resources || []).slice();
+      const nRun = resCache.filter(resIsRunning).length;
+      // counts on the filter pills so you can see what's stopped at a glance;
+      // the plain 'resources' pill has no count, it's the paged view
+      document.querySelectorAll("#resState button").forEach((b) => {
+        const v = b.dataset.view;
+        if (v !== "paged") {
+          const n = v === "all" ? resCache.length : v === "started" ? nRun : resCache.length - nRun;
+          b.textContent = v + " (" + n + ")";
+        }
+      });
+      syncResPills();
+      $("resHint").textContent = nRun + " / " + resCache.length + " started";
+      renderResources();
+    }
+  } catch (e) {
+    $("resHint").textContent = "error: " + e.message;
+  }
+}
+async function resAction(name, action) {
+  if (action === "stop" && !confirm('Stop resource "' + name + '"?')) return;
+  $("resHint").textContent = action + " → " + name + "…";
+  try {
+    await jfetch("/servers/" + currentServer + "/resources/action", {
+      method: "POST",
+      body: JSON.stringify({ name: name, action: action }),
+    });
+    setTimeout(loadResources, 1200);
+  } catch (e) {
+    $("resHint").textContent = "failed — " + e.message;
+    alert(e.message);
+  }
+}
+$("resTable").querySelector("tbody").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-res]");
+  if (b) resAction(b.dataset.res, b.dataset.act);
+});
+// One-click bridge install: write it, then restart so FXServer loads it. The
+// panel then polls until the resource list comes back.
+async function resInstall() {
+  const who = $("dName").textContent || currentServer;
+  if (!confirm('Install the KGPanel resource manager on "' + who + '"?\n\n' +
+    "This writes the kg_resources bridge into the server's resources folder, " +
+    "adds `ensure kg_resources` to server.cfg, and restarts the server to load it.")) return;
+  $("resHint").textContent = "installing…";
+  try {
+    const d = await jfetch("/servers/" + currentServer + "/resources/install", { method: "POST" });
+    $("resHint").textContent = "installed to " + d.dir + " — restarting the server…";
+    await jfetch("/servers/" + currentServer + "/power", { method: "POST", body: JSON.stringify({ signal: "restart" }) });
+    let tries = 0;
+    const iv = setInterval(async () => {
+      tries++;
+      await loadResources();
+      if (resCache.length || tries >= 15) {
+        clearInterval(iv);
+        if (!resCache.length) $("resHint").textContent = "installed, but the server hasn't reported resources yet — it may still be booting.";
+      }
+    }, 8000);
+  } catch (e) {
+    $("resHint").textContent = "install failed — " + e.message;
+    alert(e.message);
+  }
+}
+$("resEmpty").addEventListener("click", (ev) => {
+  if (ev.target.closest("#resInstall")) resInstall();
+});
+// ⟳ refresh = re-pull the list from the server and drop back to the plain view
+$("resRefresh").addEventListener("click", () => {
+  resView = "paged"; resPage = 1;
+  syncResPills();
+  loadResources();
+});
+// the name box filters within whichever pill is selected
+$("resFilter").addEventListener("input", () => { resPage = 1; renderResources(); });
+$("resState").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-view]");
+  if (!b) return;
+  resView = b.dataset.view;
+  resPage = 1;
+  syncResPills();
+  renderResources();
+});
+$("resPrev").addEventListener("click", () => { if (resPage > 1) { resPage--; renderResources(); } });
+$("resNext").addEventListener("click", () => { resPage++; renderResources(); });

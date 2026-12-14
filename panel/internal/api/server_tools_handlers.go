@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -39,6 +40,50 @@ func (s *Server) handleFilesList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"path": disp, "entries": entries})
+}
+
+// handleFilesRead returns a file's text content for the editor.
+// GET /api/servers/{id}/files/read?path=/a.txt (view+)
+func (s *Server) handleFilesRead(w http.ResponseWriter, r *http.Request) {
+	_, n, ok := s.getServerNode(w, r)
+	if !ok {
+		return
+	}
+	path := r.URL.Query().Get("path")
+	if path == "" {
+		writeErr(w, http.StatusBadRequest, "path required")
+		return
+	}
+	b, err := s.wings.FilesRead(n, r.PathValue("id"), path)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write(b)
+}
+
+// handleFilesSave writes editor content back to a file.
+// POST /api/servers/{id}/files/save {path, content} (control+)
+func (s *Server) handleFilesSave(w http.ResponseWriter, r *http.Request) {
+	_, n, ok := s.getServerNode(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Path    string `json:"path"`
+		Content string `json:"content"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Path == "" {
+		writeErr(w, http.StatusBadRequest, "path required")
+		return
+	}
+	if err := s.wings.FilesSave(n, r.PathValue("id"), in.Path, in.Content); err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	s.st.Audit(userFromRequest(r), "file_save", r.PathValue("id"), in.Path)
+	writeJSON(w, http.StatusOK, map[string]string{"ok": "true"})
 }
 
 func (s *Server) handleFilesUpload(w http.ResponseWriter, r *http.Request) {

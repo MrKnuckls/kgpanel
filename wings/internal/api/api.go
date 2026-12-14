@@ -4,8 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -91,6 +95,15 @@ func Handler(token, dataDir, hostDataDir, updateURL string, reg *metrics.Registr
 				httpError(w, http.StatusBadRequest, "server config missing: "+err.Error())
 				return
 			}
+			// disk quota: refuse to start a server that is over its limit
+			if sp.DiskGB > 0 {
+				if used, uerr := dirSize(filepath.Join(dataDir, "servers", id, "files")); uerr == nil && used > int64(sp.DiskGB)*1<<30 {
+					httpError(w, http.StatusBadRequest, fmt.Sprintf(
+						"disk quota exceeded: server uses %.1f GB of its %d GB limit — delete files or raise the limit in settings",
+						float64(used)/(1<<30), sp.DiskGB))
+					return
+				}
+			}
 			env := sp.Env
 			if sp.DB {
 				var derr error
@@ -110,6 +123,24 @@ func Handler(token, dataDir, hostDataDir, updateURL string, reg *metrics.Registr
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"ok": "true"})
+	})
+
+	// disk usage: GET /v1/servers/{id}/disk {used_bytes, disk_gb}
+	mux.HandleFunc("/v1/servers/{id}/disk", func(w http.ResponseWriter, r *http.Request) {
+		if !checkAuth(w, r, token) {
+			return
+		}
+		id := r.PathValue("id")
+		used, err := dirSize(filepath.Join(dataDir, "servers", id, "files"))
+		if err != nil {
+			httpError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		var limit int
+		if sp, serr := srvconfig.Load(dataDir, id); serr == nil {
+			limit = sp.DiskGB
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{"used_bytes": used, "disk_gb": limit})
 	})
 
 	// status: GET /v1/servers/{id}/status
@@ -253,6 +284,56 @@ func Handler(token, dataDir, hostDataDir, updateURL string, reg *metrics.Registr
 		}
 		handleFilesDownload(w, r, dataDir)
 	})
+	// read: GET /v1/servers/{id}/files/read?path=/a.txt -> raw file body (text editor)
+	mux.HandleFunc("/v1/servers/{id}/files/read", func(w http.ResponseWriter, r *http.Request) {
+		if !checkAuth(w, r, token) {
+			return
+		}
+		if r.Method != http.MethodGet {
+			httpError(w, http.StatusMethodNotAllowed, "GET only")
+			return
+		}
+		path := r.URL.Query().Get("path")
+		f, size, err := files.Read(dataDir, serverID(r), path)
+		if err != nil {
+			httpError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		defer f.Close()
+		if size > 4<<20 { // 4 MiB cap for the editor
+			httpError(w, http.StatusBadRequest, "file too large for the editor (4 MiB max)")
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = io.Copy(w, f)
+	})
+	// save: POST /v1/servers/{id}/files/save {path, content} -> overwrite file
+	mux.HandleFunc("/v1/servers/{id}/files/save", func(w http.ResponseWriter, r *http.Request) {
+		if !checkAuth(w, r, token) {
+			return
+		}
+		if r.Method != http.MethodPost {
+			httpError(w, http.StatusMethodNotAllowed, "POST only")
+			return
+		}
+		var in struct {
+			Path    string `json:"path"`
+			Content string `json:"content"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(&in); err != nil {
+			httpError(w, http.StatusBadRequest, "bad json")
+			return
+		}
+		if in.Path == "" {
+			httpError(w, http.StatusBadRequest, "path required")
+			return
+		}
+		if err := files.Write(dataDir, serverID(r), in.Path, strings.NewReader(in.Content)); err != nil {
+			httpError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"ok": "true"})
+	})
 
 	// backups: list/create/download/restore/delete under <dataDir>/servers/<id>/backups
 	mux.HandleFunc("/v1/servers/{id}/backups", func(w http.ResponseWriter, r *http.Request) {
@@ -284,6 +365,14 @@ func Handler(token, dataDir, hostDataDir, updateURL string, reg *metrics.Registr
 			return
 		}
 		handleBackupsDelete(w, r, dataDir)
+	})
+	// import: POST a raw tar.gz body (Pterodactyl/Pelican backup) with
+	// ?name=<file.tar.gz>; lands in the backups list, restorable like any other.
+	mux.HandleFunc("/v1/servers/{id}/backups/import", func(w http.ResponseWriter, r *http.Request) {
+		if !checkAuth(w, r, token) {
+			return
+		}
+		handleBackupsImport(w, r, dataDir)
 	})
 
 	// reinstall: POST /v1/servers/{id}/reinstall {wipe_files:bool}
@@ -398,6 +487,21 @@ func provisionDB(ctx context.Context, dataDir, serverID string, env map[string]s
 		out[k] = v
 	}
 	return out, nil
+}
+
+// dirSize returns the total size in bytes of all regular files under root.
+func dirSize(root string) (int64, error) {
+	var total int64
+	err := filepath.Walk(root, func(_ string, fi os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if !fi.IsDir() {
+			total += fi.Size()
+		}
+		return nil
+	})
+	return total, err
 }
 
 func authorized(r *http.Request, token string) bool {

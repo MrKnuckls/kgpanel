@@ -154,3 +154,19 @@ func handleBackupsRestore(w http.ResponseWriter, r *http.Request, dataDir string
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"ok": "true"})
 }
+
+// handleBackupsImport accepts a raw tar.gz body (a Pterodactyl or Pelican
+// backup file) uploaded with ?name=<filename> and files it into the server's
+// backups list. Restoring it afterwards is identical to a native backup.
+func handleBackupsImport(w http.ResponseWriter, r *http.Request, dataDir string) {
+	if r.Method != http.MethodPost {
+		httpError(w, http.StatusMethodNotAllowed, "POST only")
+		return
+	}
+	info, err := backups.Import(dataDir, serverID(r), r.URL.Query().Get("name"), r.Body)
+	if err != nil {
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, info)
+}

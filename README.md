@@ -15,11 +15,66 @@ Runs on **Docker**, **bare Linux**, and **Windows (native .exe)**. One static bi
 └─────────────┘              │  console    │                └──────────────┘
 ```
 
+---
+
+## ⭐ Built-in FiveM resource manager
+
+**Start, stop and restart individual FiveM resources from the panel — no console typing, no `txAdmin`
+tab-switching, no third-party addon.** This is the feature stock Pterodactyl and Pelican do **not**
+ship: both leave resource control to a plugin (or to txAdmin, if you happen to run one).
+
+![resources tab](docs/img/screenshot-resources.png)
+
+What it does:
+
+- **Live list, straight from the running server** — read out of FXServer's own registry, so it is
+  correct for **any** resource set: QBCore, ESX, vRP, or plain cfx resources, on any profile layout.
+- **Start / stop / restart any single resource** with one click, right next to it.
+- **Four views:** a paged `resources` list (25 per page) plus `all`, `started` and `stopped` pills
+  that show every match at once, with live counts. Filter by name inside any of them.
+- **One-click install.** The panel writes the bridge resource into your server, adds it to
+  `server.cfg`, and restarts — you never touch a file. Re-running it is safe: it keeps your token
+  and never duplicates the config line.
+- **No configuration.** The resources folder and the game port are both discovered automatically
+  (see below), so it works on a bare FXServer, an fxserver-data layout, or a txAdmin profile.
+
+| `all` — every resource, no paging | `stopped` — just the ones that are down |
+|---|---|
+| ![all](docs/img/screenshot-resources-all.png) | ![stopped](docs/img/screenshot-resources-stopped.png) |
+
+### Why it needs a bridge at all
+
+KGPanel creates game containers **without stdin**, so there is no way to type a command into a
+running server — the console tab can show you output but cannot send input. Rather than fake it, the
+panel installs a tiny resource (`kg_resources`, ~5 KB of Lua) that answers on the game's own HTTP
+port: it lists resources and accepts `start`/`stop`/`restart`, guarded by a token stored beside it
+and read back through the node's file API, so the two can never drift.
+
+> **"Will it work on my server?"** It is deliberately built to be dropped anywhere:
+> the resources folder is found by walking the file tree (so `resources/`,
+> `server-data/resources` and `txData/<profile>/resources` all work — profiles are preferred,
+> because that is what FXServer actually loads), and the game port is found by probing the
+> server's own port allocations (so a non-standard FXServer port works with no setting to change).
+>
+> One honest limit: resource control is an **FXServer** feature, so it appears on FiveM servers
+> only. On other games the tab says so instead of offering the button.
+
+**Full walkthrough: [`docs/FIVEM-RESOURCES.md`](docs/FIVEM-RESOURCES.md)**
+
+---
+
 ## Download
 
 Grab prebuilt binaries for Linux (amd64/arm64) and Windows (native `.exe`) from
 the **[Releases](https://github.com/MrKnuckls/kgpanel/releases)** page — or build
 from source (`make build`).
+
+Want the source? Use the green **Code ▾ → Download ZIP** button above, or:
+
+```bash
+git clone https://github.com/MrKnuckls/kgpanel.git
+cd kgpanel
+```
 
 ## Install
 
@@ -57,13 +112,37 @@ email-gate, and a boot-start cloudflared service — SSL served automatically.
 
 ## Screenshots
 
-| Sign in | Dashboard |
+| Sign in | Dashboard (live state per server) |
 |---|---|
 | ![sign in](docs/img/screenshot-login.png) | ![dashboard](docs/img/screenshot-dashboard.png) |
 
-| Server detail (power + console) | Admin → updates (self-update) |
+| Server detail — power, live metrics, console | Files |
 |---|---|
-| ![server detail](docs/img/screenshot-server.png) | ![admin updates](docs/img/screenshot-updates.png) |
+| ![server detail](docs/img/screenshot-server.png) | ![files](docs/img/screenshot-files.png) |
+
+| Databases | Backups |
+|---|---|
+| ![databases](docs/img/screenshot-databases.png) | ![backups](docs/img/screenshot-backups.png) |
+
+| Schedules | Users & subusers |
+|---|---|
+| ![schedules](docs/img/screenshot-schedules.png) | ![users](docs/img/screenshot-users.png) |
+
+| Startup variables | Settings |
+|---|---|
+| ![startup](docs/img/screenshot-startup.png) | ![settings](docs/img/screenshot-settings.png) |
+
+| Network / allocations | Activity log |
+|---|---|
+| ![network](docs/img/screenshot-network.png) | ![activity](docs/img/screenshot-activity.png) |
+
+| Admin — nodes | Admin — eggs |
+|---|---|
+| ![nodes](docs/img/screenshot-nodes.png) | ![eggs](docs/img/screenshot-eggs.png) |
+
+| Admin — updates (self-update) | |
+|---|---|
+| ![admin updates](docs/img/screenshot-updates.png) | |
 
 ## Quick start (Docker)
 
@@ -94,6 +173,11 @@ account), then register your node (wings address + its token).
   variables, ports). Drop one in and you can deploy that game.
 - **Status is evidence-based** — panel asks wings for the container's real state; it
   never trusts a regex against empty stdout. A live server never shows OFFLINE.
+- **File manager** — browse, edit, upload, download, delete and unzip on a running server.
+- **Backups** — create, download, restore and rotate per server.
+- **Schedules** — cron-style tasks per server (restart, backup, command).
+- **Subusers** — hand someone one server with `view` / `control` / `admin` and nothing else.
+- **FiveM resource manager** — see [above](#-built-in-fivem-resource-manager).
 - **Branding** — knuckls palette + logo, GitHub-dark look (see `panel/web/`).
 
 ## Layout
@@ -102,16 +186,16 @@ account), then register your node (wings address + its token).
 panel/     Go web panel (API + embedded UI)        → kgpanel binary
 wings/     Go node agent (Docker lifecycle)         → wings binary
 eggs/      JSON server templates (one per game)
-deploy/    Dockerfiles (multi-stage)
-docs/      architecture & API notes
+deploy/    Dockerfiles (multi-stage) + helper scripts
+docs/      install guide, architecture notes, FiveM resource-manager walkthrough
 ```
 
 ## Roadmap (post-v1)
 
-- File manager (SFTP-style, like wings' `/api/client/servers/{id}/files`)
-- Backups (compress + rotate), install scripts per egg, scheduler
 - Postgres/SQLite backend behind the storage interface (v1 uses JSON files)
-- Multi-node dashboard with per-node resource graphs (sparklines)
+- Multi-node dashboard with per-node resource graphs
+- Egg marketplace / one-click install scripts per egg
+- More first-class game integrations alongside the FiveM resource manager
 
 ## License
 

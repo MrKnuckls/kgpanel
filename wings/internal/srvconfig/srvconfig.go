@@ -19,6 +19,7 @@ type Spec struct {
 	Ports      []string          `json:"ports"`
 	MemoryMB   int               `json:"memory_mb"`
 	CPUPercent int               `json:"cpu_percent"`
+	DiskGB     int               `json:"disk_gb,omitempty"` // soft quota: 0 = unlimited
 	// Network joins the game container to a shared docker network (e.g. the
 	// private kggames-net that hosts the node's MariaDB). Empty = default bridge.
 	Network string `json:"network,omitempty"`

@@ -2,23 +2,69 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"kgpanel/panel/internal/store"
 	"kgpanel/panel/internal/wingsclient"
 )
 
-// handleNodes lists nodes. The wings token is masked on the wire.
-func (s *Server) handleNodes(w http.ResponseWriter, r *http.Request) {
-	nodes := s.st.ListNodes()
-	for _, n := range nodes {
-		if n.Token != "" {
-			n.Token = "••••••••"
+// Live states for the dashboard and sidebar. A list refresh asks every server
+// in parallel, so the results are cached briefly: the sidebar, the grid and any
+// rapid navigation all reuse one round of node calls.
+var (
+	serverStateMu    sync.Mutex
+	serverStateCache = map[string]serverStateEntry{}
+)
+
+type serverStateEntry struct {
+	state string
+	at    time.Time
+}
+
+const serverStateTTL = 5 * time.Second
+
+// liveState reports what a server's node says it is doing, falling back to
+// "offline" when the node can't be reached in time.
+func (s *Server) liveState(sv *store.Server) string {
+	serverStateMu.Lock()
+	if e, ok := serverStateCache[sv.ID]; ok && time.Since(e.at) < serverStateTTL {
+		serverStateMu.Unlock()
+		return e.state
+	}
+	serverStateMu.Unlock()
+
+	state := "offline"
+	if n := s.st.GetNode(sv.NodeID); n != nil {
+		if st, err := s.wings.StatusQuick(n, sv.ID); err == nil && st != "" {
+			state = st
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"nodes": nodes})
+	serverStateMu.Lock()
+	serverStateCache[sv.ID] = serverStateEntry{state: state, at: time.Now()}
+	serverStateMu.Unlock()
+	return state
+}
+
+// handleNodes lists nodes. The wings token is masked on the wire — on a COPY,
+// never on the stored node: ListNodes returns pointers into the store, so
+// masking in place destroys the real token and every later wings call 401s
+// until the panel restarts.
+func (s *Server) handleNodes(w http.ResponseWriter, r *http.Request) {
+	nodes := s.st.ListNodes()
+	out := make([]store.Node, 0, len(nodes))
+	for _, n := range nodes {
+		c := *n
+		if c.Token != "" {
+			c.Token = "••••••••"
+		}
+		out = append(out, c)
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"nodes": out})
 }
 
 func (s *Server) handleCreateNode(w http.ResponseWriter, r *http.Request) {
@@ -41,6 +87,28 @@ func (s *Server) handleCreateNode(w http.ResponseWriter, r *http.Request) {
 	}
 	s.st.Audit(userFromRequest(r), "node_create", in.Name, in.URL)
 	writeJSON(w, http.StatusCreated, map[string]interface{}{"id": in.ID})
+}
+
+// handleNodeStorage sets a node's advertised disk capacity.
+// POST /api/nodes/{id}/storage {"storage_gb": 1000} (admin)
+func (s *Server) handleNodeStorage(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		StorageGB int `json:"storage_gb"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad json")
+		return
+	}
+	if in.StorageGB < 0 {
+		writeErr(w, http.StatusBadRequest, "storage_gb must be >= 0")
+		return
+	}
+	if err := s.st.UpdateNodeStorage(r.PathValue("id"), in.StorageGB); err != nil {
+		writeErr(w, http.StatusNotFound, err.Error())
+		return
+	}
+	s.st.Audit(userFromRequest(r), "node_storage", r.PathValue("id"), fmt.Sprintf("%d GB", in.StorageGB))
+	writeJSON(w, http.StatusOK, map[string]string{"ok": "true"})
 }
 
 // handleEggs lists, handleCreateEgg adds an egg template.
@@ -75,6 +143,7 @@ func (s *Server) handleServers(w http.ResponseWriter, r *http.Request) {
 		NodeName string `json:"node_name"`
 		NodeURL  string `json:"node_url"`
 		EggName  string `json:"egg_name"`
+		State    string `json:"state"`
 	}
 	uid := userFromRequest(r)
 	isSub := strings.HasPrefix(uid, "sub:")
@@ -101,6 +170,17 @@ func (s *Server) handleServers(w http.ResponseWriter, r *http.Request) {
 		}
 		rows = append(rows, rw)
 	}
+	// Ask each node for its server's state in parallel — sequentially, one slow
+	// node would hold up the whole dashboard.
+	var wg sync.WaitGroup
+	for i := range rows {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			rows[i].State = s.liveState(rows[i].Server)
+		}(i)
+	}
+	wg.Wait()
 	writeJSON(w, http.StatusOK, map[string]interface{}{"servers": rows})
 }
 
@@ -159,6 +239,7 @@ func (s *Server) pushServerConfig(sv *store.Server, recreate bool) {
 		Ports:        sv.Ports,
 		MemoryMB:     sv.MemoryMB,
 		CPUPercent:   sv.CPUPercent,
+		DiskGB:       sv.DiskGB,
 		Network:      egg.Network,
 		DB:           egg.DB,
 		SFTPPassword: sv.SFTPPassword,
@@ -195,6 +276,27 @@ func normalizePorts(in []string) []string {
 	return out
 }
 
+// handleServerDisk reports the server's disk usage + limit.
+// GET /api/servers/{id}/disk (view+)
+func (s *Server) handleServerDisk(w http.ResponseWriter, r *http.Request) {
+	sv := s.st.GetServer(r.PathValue("id"))
+	if sv == nil {
+		writeErr(w, http.StatusNotFound, "server not found")
+		return
+	}
+	n := s.st.GetNode(sv.NodeID)
+	if n == nil {
+		writeErr(w, http.StatusNotFound, "node not found")
+		return
+	}
+	used, limit, err := s.wings.DiskUsage(n, sv.ID)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"used_bytes": used, "disk_gb": limit})
+}
+
 // handleServerSettings updates a server's own settings (memory, cpu, ports, env)
 // and pushes the new spec to wings with recreate so the running container picks
 // up port/limit changes.
@@ -205,6 +307,7 @@ func (s *Server) handleServerSettings(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		MemoryMB   *int              `json:"memory_mb"`
 		CPUPercent *int              `json:"cpu_percent"`
+		DiskGB     *int              `json:"disk_gb"`
 		Ports      []string          `json:"ports"`
 		Env        map[string]string `json:"env"`
 	}
@@ -218,6 +321,9 @@ func (s *Server) handleServerSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if in.CPUPercent != nil && *in.CPUPercent >= 0 {
 			sv.CPUPercent = *in.CPUPercent
+		}
+		if in.DiskGB != nil && *in.DiskGB >= 0 {
+			sv.DiskGB = *in.DiskGB
 		}
 		if in.Ports != nil {
 			sv.Ports = normalizePorts(in.Ports)

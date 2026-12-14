@@ -4,6 +4,7 @@ package wingsclient
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -34,12 +35,13 @@ type ServerSpec struct {
 	Ports      []string          `json:"ports"`
 	MemoryMB   int               `json:"memory_mb"`
 	CPUPercent int               `json:"cpu_percent"`
+	DiskGB     int               `json:"disk_gb,omitempty"` // soft quota: 0 = unlimited
 	Network    string            `json:"network,omitempty"`
 	DB         bool              `json:"db,omitempty"`
 	// SFTPPassword is the per-server SFTP password wings stores with the spec
 	// and checks at SSH login (username = serverID).
 	SFTPPassword string `json:"sftp_password,omitempty"`
-	Recreate   bool              `json:"recreate,omitempty"`
+	Recreate     bool   `json:"recreate,omitempty"`
 }
 
 func (c *Client) ServerConfig(n *store.Node, serverID string, sp ServerSpec) error {
@@ -75,7 +77,21 @@ func (c *Client) Power(n *store.Node, serverID, signal string) error {
 
 // Status asks wings what the container is actually doing.
 func (c *Client) Status(n *store.Node, serverID string) (string, error) {
-	req, err := http.NewRequest(http.MethodGet, n.URL+"/v1/servers/"+serverID+"/status", nil)
+	return c.status(context.Background(), n, serverID)
+}
+
+// StatusQuick is Status with a short deadline, for list views. The shared
+// client allows 90s, which is fine for a power action but would leave the
+// dashboard hanging whenever a node is down, so listings use this instead and
+// fall back to "offline" when it doesn't answer in time.
+func (c *Client) StatusQuick(n *store.Node, serverID string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2500*time.Millisecond)
+	defer cancel()
+	return c.status(ctx, n, serverID)
+}
+
+func (c *Client) status(ctx context.Context, n *store.Node, serverID string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, n.URL+"/v1/servers/"+serverID+"/status", nil)
 	if err != nil {
 		return "", err
 	}
@@ -105,6 +121,32 @@ func (c *Client) ConsoleURL(n *store.Node, serverID string) string {
 		return "wss" + base[5:] + "/v1/servers/" + serverID + "/console"
 	}
 	return "ws" + base[4:] + "/v1/servers/" + serverID + "/console"
+}
+
+// DiskUsage asks wings how much disk the server's files use + the quota.
+func (c *Client) DiskUsage(n *store.Node, serverID string) (int64, int, error) {
+	req, err := http.NewRequest(http.MethodGet, n.URL+"/v1/servers/"+serverID+"/disk", nil)
+	if err != nil {
+		return 0, 0, err
+	}
+	req.Header.Set("X-KG-Token", n.Token)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return 0, 0, fmt.Errorf("wings unreachable: %w", err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+	if resp.StatusCode >= 300 {
+		return 0, 0, fmt.Errorf("wings %s: %s", resp.Status, string(b))
+	}
+	var out struct {
+		UsedBytes int64 `json:"used_bytes"`
+		DiskGB    int   `json:"disk_gb"`
+	}
+	if err := json.Unmarshal(b, &out); err != nil {
+		return 0, 0, fmt.Errorf("bad wings response: %w", err)
+	}
+	return out.UsedBytes, out.DiskGB, nil
 }
 
 // PanelUpdate asks the node's wings to rebuild + recreate the panel container
@@ -255,6 +297,27 @@ func (c *Client) FilesDownload(n *store.Node, serverID, path string) (*http.Resp
 	return c.do(n, http.MethodGet, "/v1/servers/"+serverID+"/files/download?path="+urlQuery(path), nil)
 }
 
+// FilesRead reads a file's raw text content from wings (panel editor).
+func (c *Client) FilesRead(n *store.Node, serverID, path string) ([]byte, error) {
+	resp, err := c.do(n, http.MethodGet, "/v1/servers/"+serverID+"/files/read?path="+urlQuery(path), nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	return io.ReadAll(resp.Body)
+}
+
+// FilesSave writes text content back to a file on wings (panel editor).
+func (c *Client) FilesSave(n *store.Node, serverID, path, content string) error {
+	body, _ := json.Marshal(map[string]string{"path": path, "content": content})
+	resp, err := c.do(n, http.MethodPost, "/v1/servers/"+serverID+"/files/save", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	return nil
+}
+
 // BackupsList lists backups on wings.
 func (c *Client) BackupsList(n *store.Node, serverID string) ([]map[string]interface{}, error) {
 	resp, err := c.do(n, http.MethodGet, "/v1/servers/"+serverID+"/backups", nil)
@@ -273,14 +336,14 @@ func (c *Client) BackupsList(n *store.Node, serverID string) ([]map[string]inter
 
 // Sample mirrors wings' metrics.Sample (CPU/mem/net/disk at a point in time).
 type Sample struct {
-	CPUPercent float64 `json:"cpu_percent"`
-	MemUsedMB  float64 `json:"mem_used_mb"`
-	MemLimitMB float64 `json:"mem_limit_mb"`
-	NetRXBps   float64 `json:"net_rx_bps"`
-	NetTXBps   float64 `json:"net_tx_bps"`
-	DiskBytes      uint64 `json:"disk_bytes"`
-	DiskTotalBytes uint64 `json:"disk_total_bytes"`
-	At             int64  `json:"at"`
+	CPUPercent     float64 `json:"cpu_percent"`
+	MemUsedMB      float64 `json:"mem_used_mb"`
+	MemLimitMB     float64 `json:"mem_limit_mb"`
+	NetRXBps       float64 `json:"net_rx_bps"`
+	NetTXBps       float64 `json:"net_tx_bps"`
+	DiskBytes      uint64  `json:"disk_bytes"`
+	DiskTotalBytes uint64  `json:"disk_total_bytes"`
+	At             int64   `json:"at"`
 }
 
 // Metrics returns the rolling resource history wings keeps for a server.

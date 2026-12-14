@@ -23,7 +23,7 @@ pre .hl{color:#39d353;font-weight:600}
 .check{background:#0d1f12;border:1px solid #1a6b2d;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:.92rem}
 .check::before{content:"✔ ARE YOU GOOD?  ";color:#39d353;font-weight:700}
 .shot{margin:14px 0}
-.shot img{border:1px solid #30363d;border-radius:8px;display:block;box-shadow:0 4px 24px rgba(0,0,0,.4)}
+.shot img{border:1px solid #30363d;border-radius:8px;display:block;box-shadow:0 4px 24px rgba(0,0,0,.4);width:100%}
 .shotcap{color:#8b949e;font-size:.78rem;text-align:center;margin-top:5px}
 table{border-collapse:collapse;width:100%;margin:12px 0;font-size:.88rem}
 th,td{border:1px solid #30363d;padding:8px 10px;text-align:left;vertical-align:top}
@@ -38,13 +38,10 @@ ol.nump li{margin:8px 0}
 .gloss dt{font-weight:700;color:#ffb000;margin-top:10px}
 .gloss dd{color:#c9d1d9;font-size:.92rem;margin-left:0}
 a{color:#39d353}
-a.noline{text-decoration:none;color:inherit}
 .toc{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:16px 20px;margin:20px 0}
 .toc a{display:block;padding:3px 0;text-decoration:none;color:#e6edf3}
 .toc a:hover{color:#39d353}
 .logo{width:46px;height:46px;border-radius:10px;background:linear-gradient(135deg,#39d353,#2da44e);display:inline-flex;align-items:center;justify-content:center;font-family:Rajdhani;font-weight:700;font-size:1.6rem;color:#000;margin-right:14px;vertical-align:middle}
-.btns{display:flex;gap:10px;margin:8px 0}
-.kbd{font-family:'JetBrains Mono',monospace;background:#1c2333;border:1px solid #30363d;border-bottom-width:3px;border-radius:5px;padding:0 7px;font-size:.82em}
 </style></head><body><div class="wrap">
 
 <div class="logo">K</div><h1>KGPanel Setup Guide</h1>
@@ -63,8 +60,9 @@ a.noline{text-decoration:none;color:inherit}
 <a href="#p8">Step 8 — Open the server: power, console, live graphs</a>
 <a href="#p9">Step 9 — Change settings (ports, memory, CPU)</a>
 <a href="#p10">Step 10 — Give a game its own database (FiveM etc.)</a>
-<a href="#p11">Step 11 — Put it on the internet with your own domain + SSL</a>
-<a href="#p12">Step 12 — If something looks wrong</a>
+<a href="#p11">Step 11 — FiveM: control resources without restarting ⭐</a>
+<a href="#p12">Step 12 — Put it on the internet with your own domain + SSL</a>
+<a href="#p13">Step 13 — If something looks wrong</a>
 </div>
 
 <a name="words"></a><h2><span class="step">★</span>Words you need to know</h2>
@@ -72,13 +70,14 @@ a.noline{text-decoration:none;color:inherit}
 <dt>Panel</dt><dd>The website part. This is what you (and your friends with permission) open in a browser to control your games.</dd>
 <dt>Wings</dt><dd>The helper program that runs on the actual game computer. The panel talks to wings; wings starts/stops the games.</dd>
 <dt>Node</dt><dd>Any computer that runs games. It must have Docker installed (a free program that keeps each game in its own safe box).</dd>
-<dt>Egg</dt><dd>A recipe/template for a game — which image to use, how to start it, which ports it needs. One egg = one game type (PalWorld, Minecraft, …).</dd>
+<dt>Egg</dt><dd>A recipe/template for a game — which image to use, how to start it, which ports it needs. One egg = one game type (PalWorld, Minecraft, FiveM, …).</dd>
 <dt>Port</dt><dd>A numbered door on a computer (like 8211 for PalWorld). Players need the IP + port to join your game.</dd>
 <dt>IP address</dt><dd>Your computer's address on the network, like <code>10.15.34.121</code>.</dd>
 <dt>Domain</dt><dd>A name people type instead of an IP, like <code>panel.yourname.com</code>.</dd>
-<dt>SSL / HTTPS</dt><dd>The padlock 🔒 in the browser. Free and automatic with KGPanel when you use the domain step (Step 10).</dd>
+<dt>SSL / HTTPS</dt><dd>The padlock 🔒 in the browser. Free and automatic with KGPanel when you use the domain step (Step 12).</dd>
 <dt>Terminal</dt><dd>The black window where you type commands. On Windows: open "PowerShell". On Mac/Linux: open "Terminal".</dd>
 <dt>Docker</dt><dd>A free program that runs each game "in a box" so games can't mess up each other or your computer.</dd>
+<dt>Resource <span style="color:#8b949e;font-weight:400">(FiveM only)</span></dt><dd>One add-on script inside a FiveM server — a job, a car pack, a map. A big server has 100+ of them. Step 11 is about controlling them.</dd>
 </dl>
 
 <a name="p1"></a><h2><span class="step">STEP 1</span>Download KGPanel</h2>
@@ -90,23 +89,23 @@ a.noline{text-decoration:none;color:inherit}
 <tr><td>Linux (most servers)</td><td><code>kgpanel-linux-amd64</code></td><td><code>wings-linux-amd64</code></td></tr>
 <tr><td>Mac</td><td><code>kgpanel-darwin-amd64</code></td><td><code>wings-darwin-amd64</code></td></tr>
 </table>
-<div class="note">The ".exe" ones are for Windows. The ones without .exe are for Linux/Mac. If your computer is "arm64" (Apple M-series, some mini PCs) get the arm64 ones.</div>
+<div class="note">The ".exe" ones are for Windows. The ones without .exe are for Linux/Mac. If your computer is "arm64" (Apple M-series, some mini PCs) get the arm64 ones. Prefer source? The repo's green <b>Code ▾ → Download ZIP</b> button works too.</div>
 <p>Put both files in a folder you can find, e.g. <code>C:\kgpanel</code> (Windows) or <code>~/kgpanel</code> (Linux/Mac).</p>
-<p class="muted">Don't know if your computer is amd64 or arm64? On Windows run <code>echo %PROCESSOR_ARCHITECTURE%</code> in PowerShell. If it says <code>AMD64</code> get amd64; if <code>ARM64</code> get arm64. On Linux/Mac run <code>uname -m</code>.</p>
+<p class="muted">Don't know if your computer is amd64 or arm64? On Windows run <code>$env:PROCESSOR_ARCHITECTURE</code> in PowerShell. If it says <code>AMD64</code> get amd64; if <code>ARM64</code> get arm64. On Linux/Mac run <code>uname -m</code>.</p>
 
 <a name="p2"></a><h2><span class="step">STEP 2</span>Start the panel</h2>
 <p>The panel program makes one secret number (a "secret") and needs it every time it starts. Make one now — keep it somewhere! You need it again after every restart (or save it in the service file below).</p>
 <div class="note"><b>Do this once:</b> open your terminal and run <code>openssl rand -hex 32</code> — copy the long number you get and paste it into a notepad. That's your secret.</div>
 
-<div class="os windows">
+<div class="os win">
 <div class="head">🪟 WINDOWS — start the panel</div>
 <ol class="nump">
 <li>Open <b>PowerShell</b> (press the Start button, type "PowerShell").</li>
 <li>Go to your folder: <code>cd C:\kgpanel</code></li>
-<li>Start the panel with your secret (put YOUR number in):<br>
-<pre>./kgpanel-windows-amd64.exe --listen :8080 --data .\data --secret YOUR-LONG-SECRET-HERE</pre></li>
+<li>Start the panel with your secret (put YOUR number in):
+<pre>./kgpanel-windows-amd64.exe --listen :8080 --data .\data --secret YOUR-SECRET-HERE</pre></li>
 <li>Leave this window OPEN — closing it stops the panel.</li>
-<li>To make it always-on (survives restarts): the easy way is Docker or NSSM — see <code>docs/INSTALL.md</code> §14.</li>
+<li>To make it always-on (survives restarts): the easy way is Docker or NSSM — see <code>docs/INSTALL.md</code>.</li>
 </ol>
 </div>
 
@@ -117,9 +116,9 @@ a.noline{text-decoration:none;color:inherit}
 <li>Move the program somewhere permanent and make it runnable:
 <pre>sudo install -m 0755 kgpanel-linux-amd64 /usr/local/bin/kgpanel
 sudo mkdir -p /var/lib/kgpanel</pre></li>
-<li>Start it with your secret:<br>
-<pre>sudo kgpanel --listen :8080 --data /var/lib/kgpanel --secret YOUR-LONG-SECRET-HERE</pre></li>
-<li>Leave the window open (or set it up as a service — see <code>docs/INSTALL.md</code> §3).</li>
+<li>Start it with your secret:
+<pre>sudo kgpanel --listen :8080 --data /var/lib/kgpanel --secret YOUR-SECRET-HERE</pre></li>
+<li>Leave the window open (or set it up as a service — see <code>docs/INSTALL.md</code>).</li>
 </ol>
 </div>
 
@@ -129,24 +128,25 @@ sudo mkdir -p /var/lib/kgpanel</pre></li>
 <a name="p3"></a><h2><span class="step">STEP 3</span>Make your login (first time only)</h2>
 <p>Open your browser and go to: <b>http://localhost:8080</b> (on the same computer). If the panel is on a different computer, use that computer's IP instead, like <code>http://192.168.1.50:8080</code>.</p>
 <p>First time ever — the page shows a <b>sign-up form</b>. The very first account you make is the <b>admin</b> (the boss account). Use a password with 8+ characters.</p>
-<figure><img src="img/guide2-login.png" style="width:100%"></figure><div class="shotcap" style="text-align:center;color:#8b949e;font-size:.78rem">The first thing you see. The setup box appears only while there are 0 accounts.</div>
+<div class="shot"><img src="img/screenshot-login.png" alt="KGPanel sign-in page"></div>
+<div class="shotcap">The first thing you see. The setup box appears only while there are 0 accounts.</div>
 <div class="check">Did you get into the dashboard with menus on the left? If yes — you're logged in. Notice the top bar shows your name · admin.</div>
 <div class="note warn">Only the FIRST account made is admin. After that, everyone has to log in with a real account. If you ever see "login rejected", an admin already exists — use the account you made in this step.</div>
 
 <a name="p4"></a><h2><span class="step">STEP 4</span>Install wings on the game computer</h2>
 <p>Wings is the helper that runs ON the computer with the games. That computer must have <b>Docker</b> installed.</p>
-<div class="note">No Docker? Install it first: Windows → Docker Desktop (turn it on and let it start). Linux → <code>curl -fsSL https://get.docker.com | sh</code>. Verify with <code>docker --version</code> in a NEW terminal window.</div>
+<div class="note">No Docker? Install it first: Windows → Docker Desktop (turn it on and let it start). Linux → <code>curl -fsSL https://get.docker.com -o get-docker.sh &amp;&amp; sudo sh get-docker.sh</code>. Verify with <code>docker --version</code> in a NEW terminal window.</div>
 <p>Pick a wing token (a password for the panel→wings connection). Make one up that's long and random, e.g. <code>mywings-token-9x7q2</code>. Save it — the panel needs it in the next step.</p>
 
-<div class="os windows">
+<div class="os win">
 <div class="head">🪟 WINDOWS — start wings</div>
 <ol class="nump">
 <li>Make a folder: <code>mkdir C:\ProgramData\wings</code></li>
 <li>Copy <code>wings-windows-amd64.exe</code> into it.</li>
-<li>In PowerShell (with Docker Desktop RUNNING):<br>
+<li>In PowerShell (with Docker Desktop RUNNING):
 <pre>cd C:\ProgramData\wings
 ./wings-windows-amd64.exe --listen :8081 --token YOUR-WING-TOKEN --data .</pre></li>
-<li>Leave it open. To make it a real Windows service, see <code>docs/INSTALL.md</code> §15.</li>
+<li>Leave it open. To make it a real Windows service, see <code>docs/INSTALL.md</code>.</li>
 </ol>
 </div>
 
@@ -155,13 +155,13 @@ sudo mkdir -p /var/lib/kgpanel</pre></li>
 <ol class="nump">
 <li><pre>sudo install -m 0755 wings-linux-amd64 /usr/local/bin/wings
 sudo mkdir -p /var/lib/wings</pre></li>
-<li>Run it:<br>
+<li>Run it:
 <pre>sudo wings --listen :8081 --token YOUR-WING-TOKEN --data /var/lib/wings</pre></li>
-<li>Service version: see <code>docs/INSTALL.md</code> §7.</li>
+<li>Service version: see <code>docs/INSTALL.md</code>.</li>
 </ol>
 </div>
 
-<p>Test wings is up — in your browser: <b>http://&lt;game-computer-ip&gt;:8081/v1/health</b>. You should see <code>{"status":"ok",...}</code>.</p>
+<p>Test wings is up — in your browser: <b>http://GAME-COMPUTER-IP:8081/v1/health</b>. You should see <code>{"status":"ok",...}</code>.</p>
 <div class="check">Did you see "status":"ok"? Wings is alive and talking. If the browser won't open the page, wings isn't running or the firewall blocks port 8081 — check the wings window for errors.</div>
 
 <a name="p5"></a><h2><span class="step">STEP 5</span>Connect the game computer to the panel</h2>
@@ -169,7 +169,8 @@ sudo mkdir -p /var/lib/wings</pre></li>
 <li>In the panel (Step 3), click <b>admin</b> at the bottom of the left menu.</li>
 <li>Click the <b>nodes</b> tab (it's normally already open).</li>
 </ol>
-<figure><img src="img/guide2-login.png" style="width:100%"></figure><div class="shotcap" style="text-align:center;color:#8b949e;font-size:.78rem">admin → nodes. Fill in: name (anything, like "my gaming pc"), the URL of wings, and the SAME wing token from Step 4.</div>
+<div class="shot"><img src="img/screenshot-nodes.png" alt="admin nodes"></div>
+<div class="shotcap">admin → nodes. Fill in: name (anything, like "my gaming pc"), the URL of wings, and the SAME wing token from Step 4.</div>
 <table>
 <tr><th>Box</th><th>Put this</th></tr>
 <tr><td>name</td><td>anything you'll recognise, e.g. <code>gaming pc</code></td></tr>
@@ -181,7 +182,8 @@ sudo mkdir -p /var/lib/wings</pre></li>
 
 <a name="p6"></a><h2><span class="step">STEP 6</span>Add a game template (an "egg")</h2>
 <p>An egg = the recipe for running a game. In the panel: <b>admin → eggs</b>.</p>
-<figure><img src="img/guide2-login.png" style="width:100%"></figure><div class="shotcap" style="text-align:center;color:#8b949e;font-size:.78rem">admin → eggs. This is where you tell the panel how to run your game.</div>
+<div class="shot"><img src="img/screenshot-eggs.png" alt="admin eggs"></div>
+<div class="shotcap">admin → eggs. This is where you tell the panel how to run your game.</div>
 <p>Fill it in (example = PalWorld):</p>
 <table>
 <tr><th>Box</th><th>What goes here</th><th>PalWorld example</th></tr>
@@ -197,9 +199,10 @@ sudo mkdir -p /var/lib/wings</pre></li>
 
 <a name="p7"></a><h2><span class="step">STEP 7</span>Create your first game server</h2>
 <ol class="nump">
-<li>On the left menu click <b>+ new server</b> (under the dashboard).</li>
+<li>On the dashboard click <b>+ new server</b> (top right).</li>
 </ol>
-<figure><img src="img/guide2-login.png" style="width:100%"></figure><div class="shotcap" style="text-align:center;color:#8b949e;font-size:.78rem">+ new server. Pick your egg and your node, set memory + CPU + the ports from the egg.</div>
+<div class="shot"><img src="img/screenshot-dashboard.png" alt="dashboard"></div>
+<div class="shotcap">+ new server. Pick your egg and your node, set memory + CPU + the ports from the egg.</div>
 <table>
 <tr><th>Box</th><th>PalWorld example</th></tr>
 <tr><td>name</td><td><code>PalWorld</code></td></tr>
@@ -210,25 +213,28 @@ sudo mkdir -p /var/lib/wings</pre></li>
 <tr><td>ports</td><td>the egg's ports — they fill in automatically; change the numbers here if you want different ones</td></tr>
 </table>
 <div class="note">Memory and CPU are hard caps — the game can never use more. That's what keeps 10 games on one computer from killing each other.</div>
-<p>Click <b>create</b>. The server appears as a card on the dashboard. Click it to open it.</p>
-<figure><img src="img/guide2-login.png" style="width:100%"></figure><div class="shotcap" style="text-align:center;color:#8b949e;font-size:.78rem">Click the card to open the server. This is the "console" tab — the game's live text output.</div>
+<p>Click <b>create</b>. The server appears as a card on the dashboard, with its live state — green <code>running</code>, or <code>offline</code> until you start it.</p>
 
 <a name="p8"></a><h2><span class="step">STEP 8</span>Open the server: power, console, live graphs</h2>
 <ol class="nump">
+<li>Click the server's card (or its name in the left sidebar) to open it.</li>
 <li>On the server page, click the green <b>▶ (start)</b> button. The first start downloads the game — it can take several minutes. Wait for the console to show the game's "server started" line (for PalWorld: <code>Running Palworld dedicated server on :8211</code>).</li>
 <li>Use <b>⟳ restart</b> and <b>⬛ stop</b> for those actions. The ⚠ kill button force-kills (last resort only).</li>
 </ol>
-<figure><img src="img/guide2-detail-graphs.png" style="width:100%"></figure><div class="shotcap" style="text-align:center;color:#8b949e;font-size:.78rem">The server page: green power button on top, four live graphs below (CPU, memory, network, disk), and the connect address for players.</div>
+<div class="shot"><img src="img/screenshot-server.png" alt="server detail"></div>
+<div class="shotcap">The server page: green power button on top, four live graphs below (CPU, memory, network, disk), and the connect address for players.</div>
 <ul>
 <li><b>Live graphs</b> — CPU, memory, network, disk. They refresh every 5 seconds; the CPU one shows your game actually working.</li>
 <li><b>Connect address</b> — under the server name, e.g. <code>10.15.34.121:8211 (udp)</code>. This is what players type to join. Click <code>copy</code> to copy it.</li>
-<li><b>Console</b> — the game's text output, live. Type a command at the bottom and press Enter to send it into the game.</li>
+<li><b>Console</b> — the game's text output, live.</li>
+<li><b>The tabs down the right</b> — console, resources, files, databases, schedules, users, backups, network, startup, settings, activity.</li>
 </ul>
 <div class="check">Started the game and the console shows it's running? You now have a live game server running in its own safe container. 🎉</div>
 
 <a name="p9"></a><h2><span class="step">STEP 9</span>Change settings (ports, memory, CPU)</h2>
 <p>All settings live INSIDE the panel — no shell, no router, no SSH. Open the server → click the <b>settings</b> tab.</p>
-<figure><img src="img/guide2-login.png" style="width:100%"></figure><div class="shotcap" style="text-align:center;color:#8b949e;font-size:.78rem">Server → settings. Edit memory, CPU, ports — then click "save &amp; apply" and the panel rebuilds the game container with the new settings (the game stays running).</div>
+<div class="shot"><img src="img/screenshot-settings.png" alt="server settings"></div>
+<div class="shotcap">Server → settings. Edit memory, CPU, ports — then click "save &amp; apply" and the panel rebuilds the game container with the new settings.</div>
 <ol class="nump">
 <li>Change memory / CPU / ports to what you want.</li>
 <li>Click <b>save &amp; apply</b>.</li>
@@ -239,8 +245,9 @@ sudo mkdir -p /var/lib/wings</pre></li>
 
 <a name="p10"></a><h2><span class="step">STEP 10</span>Give a game its own database (FiveM and friends)</h2>
 <p>Some games keep their world saves in a <strong>database</strong> instead of files — FiveM (with the popular <code>oxmysql</code>/<code>mysql-async</code> scripts), MySQL-vaulted Minecraft, and similar. KGPanel has a built-in database switch: tick one box and it runs a private <strong>MariaDB</strong> on the same computer, makes a fresh database + username + password for that game, and hands them to the container as <code>KG_DB_*</code> settings.</p>
-<div class="note info">Your database stays <strong>on the same machine as the game</strong> (private Docker network <code>kggames-net</code>) — it is never exposed to the internet, and it doesn't touch your domain or SSL. That's the whole point: same box, Docker, no outside access.</div>
-<figure><img src="img/guide2-egg-db.png" style="width:100%"></figure><div class="shotcap" style="text-align:center;color:#8b949e;font-size:.78rem">Admin → eggs. The "needs a database" box + docker network field (put <code>kggames-net</code>).</div>
+<div class="note">Your database stays <strong>on the same machine as the game</strong> (private Docker network <code>kggames-net</code>) — it is never exposed to the internet, and it doesn't touch your domain or SSL. That's the whole point: same box, Docker, no outside access.</div>
+<div class="shot"><img src="img/screenshot-databases.png" alt="server databases tab"></div>
+<div class="shotcap">Server → databases. Tick "needs a database" on the egg and the panel provisions one for you.</div>
 <ol>
 <li>Admin → <strong>eggs</strong> → click the pencil (edit) on your game's template — or make a new egg.</li>
 <li>Tick <strong>☑ needs a database</strong>.</li>
@@ -257,7 +264,47 @@ KG_DB_PASSWORD = (random, per server)</pre></li>
 <div class="check">Restarted the game and the console shows it connecting to <code>db:3306</code> without errors? You have a database. 🗄️</div>
 <div class="note warn">Only tick "needs a database" for games that actually use one. Games that save to files (like PalWorld) don't need it — unticked eggs run exactly as before, no DB container involved.</div>
 
-<a name="p11"></a><h2><span class="step">STEP 11</span>Put it on the internet — your own domain + SSL</h2>
+<a name="p11"></a><h2><span class="step">STEP 11</span>FiveM: control resources without restarting ⭐</h2>
+<p class="muted">FiveM servers only. Skip this step if you don't run FiveM.</p>
+<p>A FiveM server is a pile of <b>resources</b> — jobs, cars, maps, scripts. A big one has 100+. When one breaks, or you edit a script, you normally have to restart the <em>whole server</em> and kick everyone.</p>
+<p>KGPanel controls them individually, from inside the panel. And you don't install anything by hand — the panel sets it up for you.</p>
+
+<h3>11a — open the resources tab</h3>
+<p>Open your FiveM server, then click <b>resources</b> in the tab list on the right.</p>
+<div class="shot"><img src="img/screenshot-resources-install.png" alt="install prompt"></div>
+<div class="shotcap">First time: the panel offers to set it up. One click.</div>
+
+<h3>11b — click <code>⤓ install resource manager</code></h3>
+<p>Confirm the prompt. The panel then:</p>
+<ol class="nump">
+<li>finds your server's resources folder (wherever it is),</li>
+<li>writes the tiny bridge resource into it,</li>
+<li>makes a random password for it,</li>
+<li>adds one line to <code>server.cfg</code>,</li>
+<li>restarts the server so it loads.</li>
+</ol>
+<p>That's the whole install — no files to copy, no config to edit. It usually fills in within 30 seconds of the restart.</p>
+
+<h3>11c — use it</h3>
+<div class="shot"><img src="img/screenshot-resources.png" alt="resources tab"></div>
+<div class="shotcap">The resources tab. Pills across the top, live counts, and restart/stop on every row.</div>
+<table>
+<tr><th>Control</th><th>What it does</th></tr>
+<tr><td><b>⟳ refresh</b></td><td>Re-reads the list from the server.</td></tr>
+<tr><td><b>resources</b></td><td>The paged view — 25 at a time, with <code>page 1 / 5</code> at the bottom.</td></tr>
+<tr><td><b>all (101)</b></td><td>Every resource the server knows about, all at once, no pages.</td></tr>
+<tr><td><b>started (85)</b></td><td>Only the running ones.</td></tr>
+<tr><td><b>stopped (16)</b></td><td><b>Only the stopped ones</b> — the fastest way to find what broke.</td></tr>
+<tr><td><b>filter by name…</b></td><td>Narrows whichever view you're in.</td></tr>
+</table>
+<div class="shot"><img src="img/screenshot-resources-stopped.png" alt="stopped resources"></div>
+<div class="shotcap">Hit "stopped" and you get just the broken ones — no scrolling past 85 healthy resources.</div>
+<p>Every row has <b>↻ restart</b> and <b>■ stop</b> (or <b>▶ start</b> for a stopped one). The counts update as things start and stop.</p>
+<div class="check">Clicked <b>stopped</b> and saw your down resources, then hit <b>▶ start</b> on one and watched it come back? That's the feature. No restart, no kicked players.</div>
+<div class="note">Nothing to configure, on purpose. The panel finds your resources folder by looking (it prefers txAdmin profiles, since that's what the server actually loads) and finds the game port by probing your server's own ports — so a non-standard FXServer port works too. Full detail: <code>docs/FIVEM-RESOURCES.md</code>.</div>
+<div class="note warn">This works on FiveM servers. On other games the tab just says so — you won't be offered a button that can't work.</div>
+
+<a name="p12"></a><h2><span class="step">STEP 12</span>Put it on the internet — your own domain + SSL</h2>
 <p>Right now the panel is on your local network. To open it from anywhere with <b>https://yourname.com</b> and the padlock, use a free Cloudflare tunnel. It doesn't touch your router at all, and SSL is automatic.</p>
 <p><b>You need:</b> (1) a domain that's on Cloudflare (free at <code>cloudflare.com</code>), (2) an API token with zone-edit permission (Cloudflare dashboard → My Profile → API Tokens → Create Token → use the "Edit zone DNS" template), (3) your Cloudflare account ID (same page, top right).</p>
 <p>Then ONE command from a terminal on the panel's computer. Copy the one for your computer exactly, replacing the three YOUR bits:</p>
@@ -273,12 +320,11 @@ KG_DB_PASSWORD = (random, per server)</pre></li>
   -Domain panel.yourname.com -CfToken "<span class="hl">YOUR-TOKEN</span>" -CfAccount <span class="hl">YOUR-ACCOUNT-ID</span></pre>
 </div>
 <p>It checks your token → finds your domain → makes the tunnel → adds the DNS record → points your domain at your panel → installs the little tunnel helper so it starts automatically → checks the URL.</p>
-<p>Pro tip: add <code>--access your@email.com</code> to the command and Cloudflare will ask for that email's login code before showing the panel (this is what you see below):</p>
-<figure><img src="img/guide2-access-gate.png" style="width:100%"></figure><div class="shotcap" style="text-align:center;color:#8b949e;font-size:.78rem">With --access, this is the Cloudflare login screen people see first. No email = no panel.</div>
+<p>Pro tip: add <code>--access your@email.com</code> to the command and Cloudflare will ask for that email's login code before showing the panel — so a random person who finds the URL still can't get in.</p>
 <div class="check">Opened <code>https://panel.yourname.com</code> in your phone browser (data/WiFi, not the panel computer) and saw the padlock + login? You're on the internet. 🎉</div>
-<div class="note warn">The tunnel exposes only the PANEL. Your game ports (like 8211) stay local unless you forward them — that's the safe default. See <code>docs/INSTALL.md</code> §11 for the no-script dashboard version of this step.</div>
+<div class="note warn">The tunnel exposes only the PANEL. Your game ports (like 8211) stay local unless you forward them — that's the safe default. See <code>docs/INSTALL.md</code> for the no-script dashboard version of this step.</div>
 
-<a name="p12"></a><h2><span class="step">STEP 12</span>If something looks wrong</h2>
+<a name="p13"></a><h2><span class="step">STEP 13</span>If something looks wrong</h2>
 <table>
 <tr><th>What you see</th><th>What it means / do this</th></tr>
 <tr><td>Panel window says <code>secret is required</code></td><td>The secret wasn't passed. Re-run the start command with <code>--secret</code> + your saved secret.</td></tr>
@@ -288,7 +334,9 @@ KG_DB_PASSWORD = (random, per server)</pre></li>
 <tr><td>Console says <code>disconnected</code></td><td>Wings is down, or the game container is stopped. Start wings, then start the game.</td></tr>
 <tr><td>Sign-up form is gone / login rejected</td><td>An admin already exists. Use YOUR account from Step 3.</td></tr>
 <tr><td><code>docker: executable file not found</code></td><td>Docker isn't installed or not on PATH on the wings computer. Install Docker / Docker Desktop and restart wings.</td></tr>
+<tr><td>resources tab says "isn't installed on this server yet"</td><td>Normal before Step 11. Click the install button.</td></tr>
+<tr><td>resources tab says "did not answer on any allocated port"</td><td>The FiveM server is stopped, or still booting. Start it and hit ⟳ refresh.</td></tr>
 <tr><td>Not sure what version you're on</td><td>admin → updates shows it, and even self-updates with one click.</td></tr>
 </table>
-<p class="muted" style="margin-top:24px">Full reference with service files, Docker Compose, and every flag: <code>docs/INSTALL.md</code>. Support: the KGPanel repo. GET THIS RUNNING FIRST, BEAUTIFY LATER.</p>
+<p class="muted" style="margin-top:24px">Full reference with service files, Docker Compose, and every flag: <code>docs/INSTALL.md</code>. FiveM resource manager in depth: <code>docs/FIVEM-RESOURCES.md</code>. GET THIS RUNNING FIRST, BEAUTIFY LATER.</p>
 </div></body></html>

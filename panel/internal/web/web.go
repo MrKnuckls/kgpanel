@@ -11,12 +11,19 @@ import (
 var staticFS embed.FS
 
 // UI returns the embedded static file server for the frontend.
+// HTML is always revalidated (no-store) so deploys reach browsers instantly;
+// versioned assets (js/css ?v=...) may cache for an hour.
 func UI() http.Handler {
 	sub, err := fs.Sub(staticFS, "static")
 	if err != nil {
 		panic(err)
 	}
-	return http.FileServer(http.FS(sub))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" || r.URL.Path == "/index.html" || r.URL.Path == "/login.html" {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		http.FileServer(http.FS(sub)).ServeHTTP(w, r)
+	})
 }
 
 // Page returns the raw bytes of an embedded page (e.g. "index.html") so the
