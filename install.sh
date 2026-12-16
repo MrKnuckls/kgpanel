@@ -43,7 +43,10 @@ else
 fi
 say()  { printf '%s\n' "$*"; }
 step() { printf '%s==>%s %s\n' "$B" "$N" "$*"; }
-ok()   { printf '  %s✓%s %s\n' "$G" "$N" "$*"; }
+# Report a result. In a dry run nothing was actually done, so say so rather than
+# printing a ✓ next to an effect that did not happen.
+ok()   { if [ "$DRY_RUN" = 1 ]; then printf '  %s[dry-run]%s %s\n' "$DIM" "$N" "$*"
+         else printf '  %s✓%s %s\n' "$G" "$N" "$*"; fi; }
 warn() { printf '  %s!%s %s\n' "$Y" "$N" "$*" >&2; }
 die()  { printf '%serror:%s %s\n' "$R" "$N" "$*" >&2; exit 1; }
 
@@ -181,9 +184,9 @@ if [ "$UNINSTALL" = 1 ]; then
 
   if [ "$PURGE" = 1 ]; then
     run rm -rf "$DATA_DIR" "$WINGS_DATA_DIR" "$CONF_DIR"
-    ok "removed data directories"
+    ok "remove data directories"
   else
-    ok "kept $DATA_DIR, $WINGS_DATA_DIR, $CONF_DIR"
+    ok "keep $DATA_DIR, $WINGS_DATA_DIR, $CONF_DIR"
   fi
   say ""
   say "${G}KGPanel removed.${N}"
@@ -218,7 +221,7 @@ if [ "$WITH_DOCKER" = 1 ]; then
     else
       need_pkgs docker.io
     fi
-    ok "Docker installed"
+    ok "Docker ready"
   fi
   if [ "$DRY_RUN" != 1 ]; then
     systemctl enable --now docker >/dev/null 2>&1 || true
@@ -324,9 +327,9 @@ if [ -z "$PANEL_SECRET" ]; then
     PANEL_SECRET="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
     WINGS_TOKEN="${WINGS_TOKEN:-$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')}"
   fi
-  ok "generated new secrets"
+  ok "generate new secrets"
 else
-  ok "reusing existing secrets (upgrade in place)"
+  ok "reuse existing secrets (upgrade in place)"
 fi
 [ -n "$WINGS_TOKEN" ] || WINGS_TOKEN="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 
@@ -379,8 +382,8 @@ if [ "$DRY_RUN" != 1 ]; then
   } > "$WINGS_ENV"
   umask 022
 fi
-ok "wrote $PANEL_ENV"
-[ "$WITH_WINGS" = 1 ] && ok "wrote $WINGS_ENV"
+ok "write $PANEL_ENV"
+[ "$WITH_WINGS" = 1 ] && ok "write $WINGS_ENV"
 
 # --- binaries ----------------------------------------------------------------
 step "Installing binaries"
@@ -439,13 +442,13 @@ fi
 run systemctl daemon-reload
 if [ "$WITH_WINGS" = 1 ]; then
   run systemctl enable --now kg-wings >/dev/null 2>&1 || true
-  ok "kg-wings enabled"
+  ok "enable kg-wings"
   # Give wings a moment so the panel's first node check succeeds and the
   # dashboard shows a green dot instead of a scary grey one.
   [ "$DRY_RUN" != 1 ] && sleep 2
 fi
 run systemctl enable --now kgpanel >/dev/null 2>&1 || true
-ok "kgpanel enabled"
+ok "enable kgpanel"
 
 if [ "$DRY_RUN" = 1 ]; then
   say ""
