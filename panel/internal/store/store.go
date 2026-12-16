@@ -52,7 +52,7 @@ type Egg struct {
 type SubUser struct {
 	ID           string    `json:"id"`
 	Username     string    `json:"username"`
-	Permission   string    `json:"permission"` // view | control | admin
+	Permission   string    `json:"permission"`              // view | control | admin
 	PasswordHash string    `json:"password_hash,omitempty"` // bcrypt; never re-serialized to the UI
 	CreatedAt    time.Time `json:"created_at"`
 }
@@ -76,11 +76,11 @@ type Server struct {
 }
 
 type Schedule struct {
-	ID        string    `json:"id"`
-	ServerID  string    `json:"server_id"`
-	Name      string    `json:"name"`
-	Cron      string    `json:"cron"` // 5-field: min hour dom month dow
-	Action    string    `json:"action"` // start | stop | restart
+	ID        string     `json:"id"`
+	ServerID  string     `json:"server_id"`
+	Name      string     `json:"name"`
+	Cron      string     `json:"cron"`   // 5-field: min hour dom month dow
+	Action    string     `json:"action"` // start | stop | restart
 	Enabled   bool       `json:"enabled"`
 	LastRun   *time.Time `json:"last_run"`
 	LastError string     `json:"last_error"`
@@ -88,11 +88,11 @@ type Schedule struct {
 }
 
 type AuditEntry struct {
-	Time    time.Time `json:"time"`
-	Actor   string    `json:"actor"`
-	Action  string    `json:"action"`
-	Target  string    `json:"target"`
-	Detail  string    `json:"detail"`
+	Time   time.Time `json:"time"`
+	Actor  string    `json:"actor"`
+	Action string    `json:"action"`
+	Target string    `json:"target"`
+	Detail string    `json:"detail"`
 }
 
 // Store is the whole persistence layer. Files: users.json, nodes.json, eggs.json,

@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"kgpanel/panel/internal/api"
+	"kgpanel/panel/internal/bootstrap"
 	"kgpanel/panel/internal/config"
 	"kgpanel/panel/internal/store"
 	"kgpanel/panel/internal/version"
@@ -20,6 +21,18 @@ func main() {
 	st, err := store.New(cfg.Data)
 	if err != nil {
 		log.Fatalf("store: %v", err)
+	}
+	// First-run setup from the environment, so a scripted install comes up with
+	// its admin and local node already in place. A no-op once users exist, and a
+	// no-op entirely if the env is unset (the web wizard then handles setup).
+	if err := bootstrap.Run(st, bootstrap.Config{
+		Username:  cfg.BootstrapUser,
+		Password:  cfg.BootstrapPassword,
+		NodeName:  cfg.BootstrapNodeName,
+		NodeURL:   cfg.BootstrapNodeURL,
+		NodeToken: cfg.BootstrapNodeToken,
+	}); err != nil {
+		log.Fatalf("bootstrap: %v", err)
 	}
 	srv := api.New(st, cfg.Secret)
 	srv.SetUpdateURL(cfg.UpdateURL)

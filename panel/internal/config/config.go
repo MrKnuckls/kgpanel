@@ -17,6 +17,16 @@ type Config struct {
 	// the feed then reports this panel's own servers with no site-specific
 	// detail (no pinned slugs, no player probes, no advertised host).
 	SiteFeed string
+
+	// Bootstrap* drive first-run setup from the environment so an automated
+	// install comes up fully wired (admin created, local node registered)
+	// instead of stopping at the web wizard. All optional; see
+	// internal/bootstrap. Only ever acts when no users exist.
+	BootstrapUser      string
+	BootstrapPassword  string
+	BootstrapNodeName  string
+	BootstrapNodeURL   string
+	BootstrapNodeToken string
 }
 
 // Load reads flags and environment, env overrides flag defaults.
@@ -43,6 +53,21 @@ func Load() Config {
 	}
 	if v := os.Getenv("KGPANEL_SITE_FEED"); v != "" {
 		c.SiteFeed = v
+	}
+	if v := os.Getenv("KGPANEL_BOOTSTRAP_USER"); v != "" {
+		c.BootstrapUser = v
+	}
+	if v := os.Getenv("KGPANEL_BOOTSTRAP_PASSWORD"); v != "" {
+		c.BootstrapPassword = v
+	}
+	if v := os.Getenv("KGPANEL_BOOTSTRAP_NODE_NAME"); v != "" {
+		c.BootstrapNodeName = v
+	}
+	if v := os.Getenv("KGPANEL_BOOTSTRAP_NODE_URL"); v != "" {
+		c.BootstrapNodeURL = v
+	}
+	if v := os.Getenv("KGPANEL_BOOTSTRAP_NODE_TOKEN"); v != "" {
+		c.BootstrapNodeToken = v
 	}
 	return c
 }

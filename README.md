@@ -19,6 +19,54 @@ Runs on **Docker**, **bare Linux**, and **Windows (native .exe)**. One static bi
 
 ---
 
+## Install
+
+**One command.** On a fresh Debian/Ubuntu/RHEL/Fedora/Arch box, this installs the panel and wings
+as systemd services, generates their secrets, wires the panel to its local wings, imports the
+bundled game eggs, and creates your admin account:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MrKnuckls/kgpanel/main/install.sh | sudo bash
+```
+
+When it finishes it prints the panel URL and your login. Docker is installed automatically if it is
+missing. Re-running the exact same command **upgrades in place** and leaves your data, users and
+servers untouched.
+
+Then log in — your local node is already connected — pick an egg (Minecraft, FiveM, Arma Reforger
+and a generic Python one ship pre-installed) and hit **New server**.
+
+| Flag | Purpose |
+|---|---|
+| `--port N` / `--wings-port N` | Listen ports (default 8080 / 8081) |
+| `--data-dir DIR` | Where panel state lives (default `/var/lib/kgpanel`) |
+| `--admin-user NAME` / `--admin-password PASS` | Set the first admin yourself instead of generating one |
+| `--version TAG` | Install a specific release instead of the latest |
+| `--no-wings` | Panel only |
+| `--dry-run` | Show what would happen, change nothing |
+| `--uninstall` | Remove it (`--purge` also deletes data) |
+
+`install.sh --help` lists everything.
+
+<details>
+<summary><b>Prefer Docker Compose, or installing by hand?</b></summary>
+
+**Docker Compose** — any OS, including macOS and Windows:
+
+```bash
+git clone https://github.com/MrKnuckls/kgpanel && cd kgpanel
+cp .env.example .env      # then edit: set KGPANEL_SECRET and KGWINGS_TOKEN
+docker compose up -d --build
+```
+
+**Manual** — download a release and run the binaries yourself: see
+[`docs/INSTALL.md`](docs/INSTALL.md), which also covers exposing the panel to the outside —
+Cloudflare Tunnel, an SSH tunnel, your own reverse proxy, or Tailscale/WireGuard.
+
+</details>
+
+---
+
 ## ⭐ Built-in FiveM resource manager
 
 **Start, stop and restart individual FiveM resources from the panel — no console typing, no `txAdmin`
@@ -258,7 +306,7 @@ See [`.env.example`](.env.example) for a copy-paste template.
 ```
 panel/     Go web panel (API + embedded UI)        → kgpanel binary
 wings/     Go node agent (Docker lifecycle)         → wings binary
-eggs/      JSON server templates (one per game)
+panel/internal/eggs/   JSON server templates, compiled into the binary
 deploy/    Dockerfiles (multi-stage) + helper scripts
 docs/      install guide, architecture notes, FiveM resource-manager walkthrough
 ```

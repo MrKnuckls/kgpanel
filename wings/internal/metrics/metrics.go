@@ -4,8 +4,8 @@ package metrics
 
 import (
 	"context"
-	"kgpanel/wings/internal/srvconfig"
 	"fmt"
+	"kgpanel/wings/internal/srvconfig"
 	"log"
 	"os"
 	"os/exec"
@@ -18,21 +18,21 @@ import (
 
 // Sample is one point of resource usage for a server.
 type Sample struct {
-	CPUPercent float64 `json:"cpu_percent"`
-	MemUsedMB  float64 `json:"mem_used_mb"`
-	MemLimitMB float64 `json:"mem_limit_mb"`
-	NetRXBps   float64 `json:"net_rx_bps"`
-	NetTXBps   float64 `json:"net_tx_bps"`
-	DiskBytes      uint64 `json:"disk_bytes"`
-	DiskTotalBytes uint64 `json:"disk_total_bytes"`
-	At             int64  `json:"at"` // unix seconds
+	CPUPercent     float64 `json:"cpu_percent"`
+	MemUsedMB      float64 `json:"mem_used_mb"`
+	MemLimitMB     float64 `json:"mem_limit_mb"`
+	NetRXBps       float64 `json:"net_rx_bps"`
+	NetTXBps       float64 `json:"net_tx_bps"`
+	DiskBytes      uint64  `json:"disk_bytes"`
+	DiskTotalBytes uint64  `json:"disk_total_bytes"`
+	At             int64   `json:"at"` // unix seconds
 }
 
 // Registry keeps a rolling buffer of samples per server.
 type Registry struct {
 	mu       sync.Mutex
 	bufs     map[string][]Sample
-	max      int   // samples kept per server
+	max      int // samples kept per server
 	interval time.Duration
 	// last disk measurement guard (du is comparatively heavy)
 	cancel context.CancelFunc

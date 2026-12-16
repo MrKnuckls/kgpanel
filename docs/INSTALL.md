@@ -13,6 +13,32 @@ binary, so there is far less to break.
 > Prefer pictures? See the **screenshot walkthrough** at
 > [`docs/GUIDE.html`](GUIDE.html) — open it in a browser and follow along.
 
+---
+
+## Install in one command
+
+If you just want it running, on a fresh Linux box this is the whole thing:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MrKnuckls/kgpanel/main/install.sh | sudo bash
+```
+
+It installs the panel and wings as systemd services, generates their secrets,
+connects the panel to its local wings, imports the bundled game eggs, and
+creates your admin account — then prints the panel URL and your login. Docker is
+installed automatically if it is missing.
+
+Re-running the same command **upgrades in place** and leaves your data, users
+and servers untouched. `install.sh --help` lists the options (`--port`,
+`--data-dir`, `--admin-password`, `--version`, `--no-wings`, `--uninstall`,
+`--dry-run`).
+
+**Everything below is the manual route.** Read on if you want to control each
+step yourself, install on Windows, use Docker Compose, or configure a node on a
+different machine from the panel.
+
+---
+
 Here's what the panel looks like. (Screenshots are from the dev build with
 sample data — your install will look the same.)
 
@@ -227,7 +253,9 @@ ports. Back in the panel admin → **eggs** tab:
 5. **ports** — comma separated, e.g. `25565/tcp`
 6. **variables** — `{{VAR}}` names used in startup, e.g. `MEM,JAR`
 
-Example eggs ship in the repo under `eggs/`.
+Example eggs ship in the repo under `panel/internal/eggs/` (they are compiled
+into the panel binary and imported automatically on first run, so you only need
+this folder if you want to add your own).
 
 ---
 
