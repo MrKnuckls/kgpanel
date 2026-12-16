@@ -190,6 +190,21 @@ if [ "$UNINSTALL" = 1 ]; then
   exit 0
 fi
 
+# --- disk space --------------------------------------------------------------
+# Docker itself is a few hundred MB, and the first game image pull is another
+# 1-3 GB. Running out part-way through either produces a confusing error from
+# apt or the docker daemon, so check up front and say so plainly. Deliberately
+# after the uninstall block, so a full disk never blocks a removal.
+free_kb="$(df -Pk /var 2>/dev/null | awk 'NR==2{print $4}')"
+free_kb="${free_kb:-0}"
+if [ "$WITH_DOCKER" = 1 ] && [ "$free_kb" -lt 3145728 ]; then
+  die "only $((free_kb / 1024)) MB free on /var — Docker plus a first game image needs about 3 GB.
+       Free up space, or install the panel alone and add Docker later: --no-docker"
+fi
+if [ "$free_kb" -lt 1048576 ]; then
+  warn "only $((free_kb / 1024)) MB free on /var — tight, but the panel itself is small"
+fi
+
 # --- docker ------------------------------------------------------------------
 if [ "$WITH_DOCKER" = 1 ]; then
   if command -v docker >/dev/null 2>&1; then
