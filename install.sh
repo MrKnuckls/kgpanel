@@ -505,7 +505,9 @@ say "  ${DIM}Panel data:   $DATA_DIR${N}"
 say "  ${DIM}Config:       $CONF_DIR${N}"
 say "  ${DIM}Logs:         journalctl -u kgpanel -f${N}"
 say "  ${DIM}Upgrade:      re-run this script${N}"
-say "  ${DIM}Remove:       $0 --uninstall${N}"
+# $0 is "bash" when this was piped in, so print a self-contained command rather
+# than the script's own path.
+say "  ${DIM}Remove:       curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sudo bash -s -- --uninstall${N}"
 say ""
 if [ "$WITH_WINGS" = 1 ]; then
   say "  Next: log in, and your local node is already connected — pick an egg"
