@@ -173,14 +173,42 @@ if [ "$UNINSTALL" = 1 ]; then
     fi
   fi
 
+  # Stop the daemons. Do NOT rely on `systemctl disable --now` alone: a unit
+  # whose file is removed moments later can be left running, and a process that
+  # outlives its unit still holds the ports and the data directory.
   for u in kgpanel kg-wings; do
-    if systemctl list-unit-files 2>/dev/null | grep -q "^$u.service"; then
-      run systemctl disable --now "$u" >/dev/null 2>&1 || true
-    fi
-    run rm -f "/etc/systemd/system/$u.service"
+    run systemctl stop "$u" >/dev/null 2>&1 || true
+    run systemctl disable "$u" >/dev/null 2>&1 || true
   done
+  # Anything systemd lost track of, or that was started outside it. Match on the
+  # install path, which is still on the command line at this point — the
+  # binaries are removed further down, once nothing is running them.
+  if [ "$DRY_RUN" != 1 ]; then
+    pkill -f "$BIN_DIR/kgpanel" 2>/dev/null || true
+    pkill -f "$BIN_DIR/kg-wings" 2>/dev/null || true
+    sleep 1
+    pkill -9 -f "$BIN_DIR/kgpanel" 2>/dev/null || true
+    pkill -9 -f "$BIN_DIR/kg-wings" 2>/dev/null || true
+  fi
+
+  run rm -f "/etc/systemd/system/kgpanel.service" "/etc/systemd/system/kg-wings.service"
   run systemctl daemon-reload || true
+  run systemctl reset-failed >/dev/null 2>&1 || true
   run rm -f "$BIN_DIR/kgpanel" "$BIN_DIR/kg-wings"
+
+  # Verify rather than assume: report honestly if a port is still held, instead
+  # of declaring success and leaving a process running.
+  if [ "$DRY_RUN" != 1 ]; then
+    still=""
+    for p in "$PANEL_PORT" "$WINGS_PORT"; do
+      if command -v ss >/dev/null 2>&1 && ss -lnt 2>/dev/null | grep -q ":$p "; then
+        still="$still $p"
+      fi
+    done
+    if [ -n "$still" ]; then
+      warn "something is still listening on:$still — kill it manually or the port stays taken"
+    fi
+  fi
 
   if [ "$PURGE" = 1 ]; then
     run rm -rf "$DATA_DIR" "$WINGS_DATA_DIR" "$CONF_DIR"
